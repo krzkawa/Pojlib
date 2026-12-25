@@ -1,4 +1,11 @@
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.Opcodes
 
 plugins {
     id("com.android.library") version("7.4.2")
@@ -38,6 +45,7 @@ android {
     sourceSets {
         main {
             assets.srcDir("$buildDir/generated/engine/assets")
+            assets.srcDir("$buildDir/generated/lwjgl")
             jniLibs.srcDir("$buildDir/generated/engine/jniLibs")
         }
     }
@@ -92,8 +100,51 @@ def unpackEngine = tasks.register("unpackEngine", Sync) {
     }
 }
 
+// The OpenXR classes inside of Vivecraft were built with QuestCraft's old LWJGL, which has a memCopy
+// that takes the size as an int. MojoLauncher's LWJGL doesn't, and without it VR can't start.
+def addVivecraftMethod = tasks.register("addVivecraftMethod") {
+    dependsOn(downloadEngine)
+    def source = new File(engineDownloads, "lwjgl-3.3.3.jar")
+    def target = file("$buildDir/generated/lwjgl/mojolauncher/lwjgl-3.3.3-vivecraft.jar")
+    inputs.file("engine.lock")
+    outputs.file(target)
+
+    doLast {
+        def memoryUtil = "org/lwjgl/system/MemoryUtil"
+        target.parentFile.mkdirs()
+        new ZipFile(source).withCloseable { input ->
+            new ZipOutputStream(target.newOutputStream()).withCloseable { output ->
+                input.entries().findAll { !it.directory }.each { entry ->
+                    byte[] content = input.getInputStream(entry).bytes
+                    if (entry.name == memoryUtil + ".class") {
+                        def reader = new ClassReader(content)
+                        def writer = new ClassWriter(reader, 0)
+                        reader.accept(writer, 0)
+                        def method = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "memCopy", "(JJI)V", null, null)
+                        method.visitCode()
+                        method.visitVarInsn(Opcodes.LLOAD, 0)
+                        method.visitVarInsn(Opcodes.LLOAD, 2)
+                        method.visitVarInsn(Opcodes.ILOAD, 4)
+                        method.visitInsn(Opcodes.I2L)
+                        method.visitMethodInsn(Opcodes.INVOKESTATIC, memoryUtil, "memCopy", "(JJJ)V", false)
+                        method.visitInsn(Opcodes.RETURN)
+                        method.visitMaxs(6, 5)
+                        method.visitEnd()
+                        content = writer.toByteArray()
+                    }
+                    def copy = new ZipEntry(entry.name)
+                    copy.time = entry.time
+                    output.putNextEntry(copy)
+                    output.write(content)
+                    output.closeEntry()
+                }
+            }
+        }
+    }
+}
+
 tasks.named("preBuild") {
-    dependsOn(unpackEngine)
+    dependsOn(unpackEngine, addVivecraftMethod)
 }
 
 build {

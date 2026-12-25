@@ -48,6 +48,11 @@ signatures, so the engine can change without the Unity project noticing.
 - **MobileGlues instead of MojoLauncher's own renderer.** That one is only available as a build artifact behind a
   GitHub login. MobileGlues is what QuestCraft used before.
 - **LWJGL is at least 3.3.3.** Vivecraft brings the OpenXR and OpenVR modules of 3.3.3, so the core has to match.
+- **LWJGL 3.3.3 gets one more method.** Vivecraft was compiled against QuestCraft's old fork of LWJGL, whose `MemoryUtil`
+  has a `memCopy(long, long, int)`. All OpenXR structs of Vivecraft use it and MojoLauncher's build doesn't have it, so VR
+  didn't start. The Gradle task `addVivecraftMethod` adds it to the jar that is pinned in `engine.lock`, and
+  `VivecraftLwjgl` puts the result on the class path instead of the original. A Vivecraft that is compiled against the
+  official LWJGL wouldn't need this.
 - **Java 17 isn't used.** Minecraft 1.19 and 1.20 run on Java 21, as they did in QuestCraft before. It has the
   generational ZGC, whose short pauses matter for VR. Java 25 also uses compact object headers to save memory.
 - **JNA natives are downloaded per version.** JNA refuses natives of another version, and QuestCraft shipped only one.
@@ -68,6 +73,7 @@ signatures, so the engine can change without the Unity project noticing.
    ```
    ./gradlew testDebugUnitTest assembleRelease
    tools/check_jni.py build/outputs/aar/Pojlib-release.aar [vivecraft.jar ...]
+   tools/check_linkage.py build/outputs/aar/Pojlib-release.aar vivecraft.jar ...
    ```
 5. Add the metadata of new Minecraft versions to `src/test/resources/versions`. `SupportedVersionsTest` fails for
    a version in `supportedVersions.json` that the engine has no parts for.

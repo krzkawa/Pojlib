@@ -35,6 +35,7 @@ import pojlib.engine.JavaRuntime;
 import pojlib.engine.JvmLauncher;
 import pojlib.engine.LaunchCommand;
 import pojlib.engine.RuntimeInstaller;
+import pojlib.engine.VivecraftLwjgl;
 import pojlib.util.json.MinecraftInstances;
 
 public class JREUtils {
@@ -168,7 +169,7 @@ public class JREUtils {
         command.cacheDir = activity.getCacheDir();
         command.nativeLibraryDir = new File(activity.getApplicationInfo().nativeLibraryDir);
         command.gameDir = new File(instance.gameDir);
-        command.classpath = instance.classpath;
+        command.classpath = VivecraftLwjgl.install(activity.getAssets(), instance.classpath, activity.getFilesDir());
         command.mainClass = instance.mainClass;
         command.gameArguments = instance.generateGameArgs(account);
         command.gameArguments.addAll(Arrays.asList(

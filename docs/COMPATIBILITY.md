@@ -1,7 +1,10 @@
 # Compatibility
 
 "Engine ready" means that automated tests resolve the runtime, LWJGL, libraries and arguments from Mojang's real
-metadata. **None of these have been played on a headset with this engine yet.**
+metadata. **None of these have been played in VR on a headset with this engine yet.**
+On a Quest 3 (Android 14), 1.21.11 in demo mode starts up to the title screen with Java 21, Fabric, QuestCraft's default mods,
+OpenGL and sound, but VR didn't start. The cause is fixed (see LWJGL in MOJOLAUNCHER.md) and the fix has only run in an emulator.
+Simple Voice Chat's codecs and the narrator don't load, because their libraries are made for desktop Linux.
 
 | Minecraft | Asks for Java / LWJGL | Runs with | Vivecraft for QuestCraft | Status |
 | --- | --- | --- | --- | --- |
