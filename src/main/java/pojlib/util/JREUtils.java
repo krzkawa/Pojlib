@@ -183,6 +183,7 @@ public class JREUtils {
 
         FileUtils.forceMkdir(command.crashReportDir());
         FileUtils.forceMkdir(command.lwjglNativesDir());
+        FileUtils.forceMkdir(command.unpackedNativesDir());
         initializeExtraNatives(instance);
 
         if (API.currentAcc != null && !API.currentAcc.uuid.isEmpty()) {

@@ -84,7 +84,7 @@ public final class LaunchCommand {
         command.add("-Dloader.disable_forked_guis=true");
 
         for (String argument : VersionArguments.joinValues(versionArguments)) {
-            command.add(VersionArguments.fillPlaceholders(argument, new File(cacheDir, "natives").getAbsolutePath()));
+            command.add(VersionArguments.fillPlaceholders(argument, unpackedNativesDir().getAbsolutePath()));
         }
         command.add("-Djava.class.path=" + classpath);
         return command;
@@ -92,6 +92,11 @@ public final class LaunchCommand {
 
     public File lwjglNativesDir() {
         return new File(privateRoot, "engine/lwjgl");
+    }
+
+    /** Where the version json lets Netty and other libraries unpack their natives */
+    public File unpackedNativesDir() {
+        return new File(cacheDir, "natives");
     }
 
     public File crashReportDir() {

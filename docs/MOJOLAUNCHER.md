@@ -40,8 +40,11 @@ signatures, so the engine can change without the Unity project noticing.
   OpenXR. The input queue drops events that don't fit: a game that is loading doesn't poll, and controllers
   would fill the memory behind the queue.
 - **ZGC without NUMA support.** ZGC turns it on by default and calls `get_mempolicy`, which isn't in Android's list of
-  allowed system calls, so Android kills the app. `mojort` also keeps Android's handler for that signal (SIGSYS), so
-  the crash report says which call was blocked.
+  allowed system calls, so Android kills the app.
+- **`mojort` only resets the signals that the JVM handles.** MojoLauncher resets all of them before it starts the JVM.
+  Unity keeps running in the same process here, and its garbage collector stops threads with SIGPWR and SIGXCPU.
+  Without its handlers, the next collection kills the app. Android's handler for SIGSYS also stays, so a crash
+  report says which system call was blocked.
 - **MobileGlues instead of MojoLauncher's own renderer.** That one is only available as a build artifact behind a
   GitHub login. MobileGlues is what QuestCraft used before.
 - **LWJGL is at least 3.3.3.** Vivecraft brings the OpenXR and OpenVR modules of 3.3.3, so the core has to match.

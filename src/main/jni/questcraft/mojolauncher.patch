@@ -65,12 +65,19 @@
          _glfwInputError(GLFW_FORMAT_UNAVAILABLE, "EGL: Stereo rendering not supported");
 --- a/mojort/jre_launcher/jre_launcher.c
 +++ b/mojort/jre_launcher/jre_launcher.c
-@@ -182,6 +182,8 @@
+@@ -179,9 +179,14 @@
+ 
+ static void prepareSignalHandlers() {
+     // Unset all signal handlers to create a good slate for JVM signal detection.
++    // QuestCraft: only of the signals that the JVM handles. MojoLauncher resets all of them, but Unity still
++    // runs in this process and its garbage collector stops threads with SIGPWR and SIGXCPU.
++    static const int jvm_signals[] = {SIGHUP, SIGINT, SIGQUIT, SIGILL, SIGBUS, SIGFPE, SIGSEGV, SIGUSR2,
++                                      SIGPIPE, SIGTERM, SIGXFSZ};
      struct sigaction clean_sa;
      memset(&clean_sa, 0, sizeof (struct sigaction));
-     for(int sigid = SIGHUP; sigid < NSIG; sigid++) {
-+        // QuestCraft: the JVM doesn't use SIGSYS. Android's handler reports which system call was blocked.
-+        if(sigid == SIGSYS) continue;
+-    for(int sigid = SIGHUP; sigid < NSIG; sigid++) {
++    for(size_t i = 0; i < sizeof(jvm_signals) / sizeof(jvm_signals[0]); i++) {
++        int sigid = jvm_signals[i];
          // For some reason Android specifically checks if you set SIGSEGV to SIG_DFL.
          // There's probably a good reason for that but the signal handler here is
          // temporary and will be replaced by the Java VM's signal/crash handler.
