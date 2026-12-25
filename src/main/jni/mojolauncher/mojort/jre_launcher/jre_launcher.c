@@ -182,6 +182,8 @@ static void prepareSignalHandlers() {
     struct sigaction clean_sa;
     memset(&clean_sa, 0, sizeof (struct sigaction));
     for(int sigid = SIGHUP; sigid < NSIG; sigid++) {
+        // QuestCraft: the JVM doesn't use SIGSYS. Android's handler reports which system call was blocked.
+        if(sigid == SIGSYS) continue;
         // For some reason Android specifically checks if you set SIGSEGV to SIG_DFL.
         // There's probably a good reason for that but the signal handler here is
         // temporary and will be replaced by the Java VM's signal/crash handler.

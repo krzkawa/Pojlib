@@ -107,6 +107,8 @@ public enum JavaRuntime {
                 "-XX:+UnlockDiagnosticVMOptions",
                 "-XX:+UseZGC",
                 "-XX:-ZProactive",
+                // On by default with ZGC. It calls get_mempolicy, for which Android kills the app (SIGSYS).
+                "-XX:-UseNUMA",
                 "-XX:+DisableExplicitGC"
         ));
         if (majorVersion >= 25) {

@@ -39,6 +39,9 @@ signatures, so the engine can change without the Unity project noticing.
 - **Two changes to GLFW.** The EGL config has to support pbuffers and OpenGL ES 3, because the context is shared with
   OpenXR. The input queue drops events that don't fit: a game that is loading doesn't poll, and controllers
   would fill the memory behind the queue.
+- **ZGC without NUMA support.** ZGC turns it on by default and calls `get_mempolicy`, which isn't in Android's list of
+  allowed system calls, so Android kills the app. `mojort` also keeps Android's handler for that signal (SIGSYS), so
+  the crash report says which call was blocked.
 - **MobileGlues instead of MojoLauncher's own renderer.** That one is only available as a build artifact behind a
   GitHub login. MobileGlues is what QuestCraft used before.
 - **LWJGL is at least 3.3.3.** Vivecraft brings the OpenXR and OpenVR modules of 3.3.3, so the core has to match.

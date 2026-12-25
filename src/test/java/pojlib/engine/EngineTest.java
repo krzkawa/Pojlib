@@ -108,4 +108,12 @@ public class EngineTest {
         // The JVM ignores options that aren't a single string
         assertTrue(arguments.stream().allMatch(argument -> argument.startsWith("-")));
     }
+
+    @Test
+    public void javaDoesNotAskForNuma() {
+        // Android kills the app for the system call that ZGC's NUMA support makes
+        for (JavaRuntime runtime : JavaRuntime.values()) {
+            assertTrue(runtime.gcArguments().contains("-XX:-UseNUMA"));
+        }
+    }
 }
