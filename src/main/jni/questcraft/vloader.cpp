@@ -10,12 +10,11 @@
 #include <jni.h>
 #include <vulkan/vulkan.h>
 #include <vulkan/vulkan_android.h>
-#include <environ/environ.h>
 #include <GLES3/gl32.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <openxr/openxr.h>
-#include "log.h"
+#include "launcher_state.h"
 
 extern "C"
 JNIEXPORT jlong JNICALL
@@ -64,27 +63,21 @@ Java_org_vivecraft_util_VLoader_getEGLConfig(JNIEnv* env, jclass clazz) {
 extern "C"
 JNIEXPORT jlong JNICALL
 Java_org_vivecraft_util_VLoader_getDalvikVM(JNIEnv* env, jclass clazz) {
-    return reinterpret_cast<jlong>(pojav_environ->dalvikJavaVMPtr);
+    return reinterpret_cast<jlong>(launcher_state.dalvik_vm);
 }
 
 extern "C"
 JNIEXPORT jlong JNICALL
 Java_org_vivecraft_util_VLoader_getDalvikActivity(JNIEnv* env, jclass clazz) {
-    return reinterpret_cast<jlong>(pojav_environ->activity);
+    return reinterpret_cast<jlong>(launcher_state.activity);
 }
 
 extern "C"
 JNIEXPORT void JNICALL
 Java_org_vivecraft_util_VLoader_setupAndroid(JNIEnv* env, jclass clazz) {
     JNIEnv *newEnv;
-    pojav_environ->dalvikJavaVMPtr->AttachCurrentThread(&newEnv, NULL);
-    jclass apiClass = pojav_environ->apiClass;
+    launcher_state.dalvik_vm->AttachCurrentThread(&newEnv, NULL);
+    jclass apiClass = launcher_state.api_class;
     jfieldID fieldID = newEnv->GetStaticFieldID(apiClass, "gameReady", "Z");
     newEnv->SetStaticBooleanField(apiClass, fieldID, true);
-}
-
-extern "C"
-JNIEXPORT void JNICALL
-Java_pojlib_util_VLoader_setAndroidInitInfo(JNIEnv *env, jclass clazz, jobject ctx) {
-    pojav_environ->activity = env->NewGlobalRef(ctx);
 }

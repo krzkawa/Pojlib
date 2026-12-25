@@ -6,9 +6,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import org.junit.Rule;
 import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.io.IOException;
@@ -19,9 +17,6 @@ import java.util.List;
 import pojlib.install.VersionInfo;
 
 public class EngineTest {
-    @Rule
-    public TemporaryFolder folder = new TemporaryFolder();
-
     @Test
     public void selectsTheOldestRuntimeThatIsNewEnough() {
         assertEquals(JavaRuntime.JAVA_21, JavaRuntime.select(8));
@@ -34,15 +29,32 @@ public class EngineTest {
     public void minecraft26NeedsTheNewerParts() throws IOException {
         VersionInfo version = TestVersions.read("26.2");
         assertEquals(JavaRuntime.JAVA_25, JavaRuntime.select(version.javaVersion.majorVersion));
-        assertEquals(LwjglComponent.V3_4_1, LwjglComponent.select(version));
+        List<ResolvedLibrary> libraries = LibraryResolver.resolve(TestVersions.substitutions(), version);
+        // This version lists the core as "lwjgl:3.4.1:unsafe"
+        assertTrue(libraries.stream().anyMatch(library -> library.path.equals("org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1.jar")));
+        assertTrue(libraries.stream().anyMatch(library -> library.name.equals("org.lwjgl:lwjgl-vma:3.4.1:natives-linux-arm64")));
         assertTrue(VersionArguments.jvmArguments(version).contains("--sun-misc-unsafe-memory-access=allow"));
+    }
+
+    @Test
+    public void refusesLwjglThatWouldNotWork() throws IOException {
+        Substitutions substitutions = TestVersions.substitutions();
+        assertThrows(IllegalArgumentException.class, () -> substitutions.replace(MavenCoordinate.parse("org.lwjgl:lwjgl-sdl:3.4.3")));
+        assertThrows(IllegalArgumentException.class, () -> substitutions.replace(MavenCoordinate.parse("org.lwjgl:lwjgl:9.9.9")));
+        assertTrue(substitutions.replace(MavenCoordinate.parse("org.lwjgl:lwjgl:3.3.3:natives-windows")).isEmpty());
+    }
+
+    @Test
+    public void joinsOptionsWithTheirValues() {
+        assertEquals(Arrays.asList("--add-opens=java.base/java.util=ALL-UNNAMED", "-Dx=y", "--enable-preview", "--module-path=/m"),
+                VersionArguments.joinValues(Arrays.asList("--add-opens", "java.base/java.util=ALL-UNNAMED", "-Dx=y", "--enable-preview", "-p", "/m")));
     }
 
     @Test
     public void loaderLibrariesReplaceTheOnesOfMinecraft() throws IOException {
         VersionInfo minecraft = TestVersions.read("1.21.11");
         VersionInfo fabric = TestVersions.read("fabric-1.21.11");
-        List<ResolvedLibrary> libraries = LibraryResolver.resolve(fabric, minecraft);
+        List<ResolvedLibrary> libraries = LibraryResolver.resolve(TestVersions.substitutions(), fabric, minecraft);
 
         long asm = libraries.stream().filter(library -> library.name.matches("org\\.ow2\\.asm:asm:.*")).count();
         assertEquals(1, asm);
@@ -67,19 +79,6 @@ public class EngineTest {
     }
 
     @Test
-    public void lwjglCoreIsFirstOnTheClasspath() throws IOException {
-        File dir = LwjglComponent.V3_3_3.jarsDir(folder.getRoot());
-        assertTrue(dir.mkdirs());
-        assertThrows(IllegalStateException.class, () -> LwjglComponent.V3_3_3.classpath(folder.getRoot()));
-        for (String jar : new String[]{"jsr305.jar", "lwjgl.jar", "lwjgl-lwjglx.jar", "lwjgl-3.3.3-merged-modules.jar", "version"}) {
-            assertTrue(new File(dir, jar).createNewFile());
-        }
-        assertEquals(Arrays.asList(new File(dir, "lwjgl.jar").getAbsolutePath(),
-                new File(dir, "lwjgl-3.3.3-merged-modules.jar").getAbsolutePath(),
-                new File(dir, "jsr305.jar").getAbsolutePath()), LwjglComponent.V3_3_3.classpath(folder.getRoot()));
-    }
-
-    @Test
     public void buildsTheCommandLine() {
         LaunchCommand command = new LaunchCommand();
         command.privateRoot = new File("/data/files");
@@ -88,11 +87,8 @@ public class EngineTest {
         command.gameDir = new File("/sdcard/game");
         command.classpath = "/l/jna-5.17.0.jar:/client.jar";
         command.mainClass = "Main";
-        command.gameArguments = Collections.singletonList("--demo");
         command.versionArguments = Collections.singletonList("-Dio.netty.native.workdir=${natives_directory}");
         command.runtime = JavaRuntime.JAVA_25;
-        command.lwjgl = LwjglComponent.V3_4_1;
-        command.graphicsLibrary = "libmobileglues.so";
         command.dnsConfig = new File("/resolv.conf");
         command.androidVersion = "14";
         command.language = "en";
@@ -100,7 +96,7 @@ public class EngineTest {
         command.initialMemoryMB = 1024;
         command.maximumMemoryMB = 512;
 
-        List<String> arguments = command.build();
+        List<String> arguments = command.jvmOptions();
         // The initial heap can't be larger than the maximum, or the JVM refuses to start
         assertTrue(arguments.contains("-Xms512M"));
         assertTrue(arguments.contains("-Djava.home=/data/files/runtimes/jre-25"));
@@ -108,6 +104,8 @@ public class EngineTest {
         assertTrue(arguments.contains("-Dos.version=Android-14"));
         assertTrue(arguments.contains("-Dio.netty.native.workdir=/data/cache/natives"));
         assertFalse(arguments.contains("-XX:+ZGenerational"));
-        assertEquals(Arrays.asList("-cp", command.classpath, "Main", "--demo"), arguments.subList(arguments.size() - 4, arguments.size()));
+        assertTrue(arguments.contains("-Djava.class.path=" + command.classpath));
+        // The JVM ignores options that aren't a single string
+        assertTrue(arguments.stream().allMatch(argument -> argument.startsWith("-")));
     }
 }

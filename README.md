@@ -28,9 +28,8 @@ Make sure your pull request describes exactly what the code does and explains wh
 * [@MrNavaStar](https://github.com/MrNavaStar) | Previous Main Feature Implementor
 
 ### Components:
-- [Amethyst-Android](https://github.com/AngelAuraMC/Amethyst-Android) (engine that runs Minecraft, see [docs/AMETHYST.md](docs/AMETHYST.md)): [GNU LGPLv3](https://github.com/AngelAuraMC/Amethyst-Android/blob/v3_openjdk/LICENSE).
+- [MojoLauncher](https://github.com/MojoLauncher/MojoLauncher) (engine that runs Minecraft, see [docs/MOJOLAUNCHER.md](docs/MOJOLAUNCHER.md)): [GNU LGPLv3](https://github.com/MojoLauncher/MojoLauncher/blob/v3_openjdk/LICENSE). Its GLFW and MojoExec have their own licenses in `src/main/jni/mojolauncher`.
 - [MobileGlues](https://github.com/MobileGL-Dev/MobileGlues) (OpenGL on OpenGL ES): GNU LGPL-2.1.
-- androidnsbypass (`src/main/jni/androidnsbypass`): see the licenses in that folder.
 - [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher) (Pojlib Base application): [GNU LGPLv3](https://github.com/khanhduytran0/PojavLauncher/blob/master/LICENSE).
 - [LightThinWrapper](https://github.com/PojavLauncherTeam/BigTinyWrapper) (Main renderer/OpenGL Driver for QuestCraft): [PolyForm Shield](https://github.com/PojavLauncherTeam/BigTinyWrapper/blob/master/LICENSE) (Must be removed from forks of Pojlib IF said fork violates the guidelines set by this components  license).
 - Android Support Libraries: [Apache License 2.0](https://android.googlesource.com/platform/prebuilts/maven_repo/android/+/master/NOTICE.txt).

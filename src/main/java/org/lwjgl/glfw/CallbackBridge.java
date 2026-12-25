@@ -2,26 +2,21 @@ package org.lwjgl.glfw;
 
 import android.app.Activity;
 import android.content.*;
-import android.view.Choreographer;
-
-import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
 
-import dalvik.annotation.optimization.CriticalNative;
-import pojlib.UnityPlayerActivity;
-
+import git.artdeell.dnbootstrap.glfw.GLFW;
+import git.artdeell.dnbootstrap.glfw.GLFWClipboard;
 import pojlib.UnityPlayerActivity;
 import pojlib.input.GrabListener;
 import pojlib.input.LwjglGlfwKeycode;
 
 public class CallbackBridge {
-    private static boolean isGrabbing = false;
+    private static volatile boolean isGrabbing = false;
     private static final ArrayList<GrabListener> grabListeners = new ArrayList<>();
 
-    public static final int CLIPBOARD_COPY = 2000;
-    public static final int CLIPBOARD_PASTE = 2001;
-    public static final int CLIPBOARD_OPEN = 2002;
+    // Input from before the game reads it, like in the launcher's menus, would fill up its queue
+    private static volatile boolean gameHasGlfw = false;
 
     public static volatile int windowWidth, windowHeight;
     public static volatile int physicalWidth, physicalHeight;
@@ -42,21 +37,18 @@ public class CallbackBridge {
     public static void sendCursorPos(float x, float y) {
         mouseX = x;
         mouseY = y;
-        nativeSendCursorPos(mouseX, mouseY);
+        if (gameHasGlfw) GLFW.sendMousePosition0(mouseX, mouseY);
     }
 
     public static void sendKeycode(int keycode, char keychar, int scancode, int modifiers, boolean isDown) {
-        // TODO CHECK: This may cause input issue, not receive input!
-        if(keycode != 0)  nativeSendKey(keycode,scancode,isDown ? 1 : 0, modifiers);
-        if(isDown && keychar != '\u0000') {
-            nativeSendCharMods(keychar,modifiers);
-            nativeSendChar(keychar);
-        }
+        if (!gameHasGlfw) return;
+        // GLFW finds the scancode itself
+        if (keycode != 0) GLFW.sendKeyEvent(keycode, isDown ? 1 : 0, modifiers);
+        if (isDown && keychar != '\u0000') sendChar(keychar, modifiers);
     }
 
     public static void sendChar(char keychar, int modifiers){
-        nativeSendCharMods(keychar,modifiers);
-        nativeSendChar(keychar);
+        if (gameHasGlfw) GLFW.sendBulkUnicodeEvent(String.valueOf(keychar), modifiers);
     }
 
     public static void sendKeyPress(int keyCode, int modifiers, boolean status) {
@@ -82,7 +74,7 @@ public class CallbackBridge {
 
     public static void sendMouseKeycode(int button, int modifiers, boolean isDown) {
         // if (isGrabbing()) DEBUG_STRING.append("MouseGrabStrace: " + android.util.Log.getStackTraceString(new Throwable()) + "\n");
-        nativeSendMouseButton(button, isDown ? 1 : 0, modifiers);
+        if (gameHasGlfw) GLFW.sendMouseEvent(button, isDown ? 1 : 0, modifiers);
     }
 
     public static void sendMouseKeycode(int keycode) {
@@ -91,37 +83,13 @@ public class CallbackBridge {
     }
 
     public static void sendScroll(double xoffset, double yoffset) {
-        nativeSendScroll(xoffset, yoffset);
-    }
-
-    public static void sendUpdateWindowSize(int w, int h) {
-        nativeSendScreenSize(w, h);
+        if (gameHasGlfw) GLFW.sendScrollEvent(xoffset, yoffset);
     }
 
     public static boolean isGrabbing() {
         // Avoid going through the JNI each time.
         return isGrabbing;
     }
-
-    // Called from JRE side
-    @SuppressWarnings("unused")
-    public static @Nullable String accessAndroidClipboard(int type, String copy) {
-        switch (type) {
-            case CLIPBOARD_COPY:
-                UnityPlayerActivity.GLOBAL_CLIPBOARD.setPrimaryClip(ClipData.newPlainText("Copy", copy));
-                return null;
-
-            case CLIPBOARD_PASTE:
-                if (UnityPlayerActivity.GLOBAL_CLIPBOARD.hasPrimaryClip() && UnityPlayerActivity.GLOBAL_CLIPBOARD.getPrimaryClipDescription().hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN)) {
-                    return UnityPlayerActivity.GLOBAL_CLIPBOARD.getPrimaryClip().getItemAt(0).getText().toString();
-                } else {
-                    return "";
-                }
-
-            default: return null;
-        }
-    }
-
 
     public static int getCurrentMods() {
         int currMods = 0;
@@ -162,27 +130,36 @@ public class CallbackBridge {
         }
     }
 
-    //Called from JRE side
-    @SuppressWarnings("unused")
-    private static void onGrabStateChanged(final boolean grabbing) {
-        isGrabbing = grabbing;
-    }
+    /** Listen to the game's side of GLFW. Has to be called before the game starts. */
+    public static void prepare(int width, int height) {
+        windowWidth = width;
+        windowHeight = height;
+        GLFW.setInitCallback(() -> gameHasGlfw = true);
+        GLFW.setGrabListener(grabbing -> isGrabbing = grabbing);
+        GLFW.setPositionCallback((x, y) -> {
+            mouseX = (float) x;
+            mouseY = (float) y;
+        });
+        // The player can't see a cursor in VR, Vivecraft draws its own
+        GLFW.setCursorCallback(cursor -> {});
+        // QuestCraft turns gamepads into keyboard and mouse input instead, so the state that mods can
+        // read through GLFW stays empty
+        GLFW.setGamepadEnableHandler(() -> {});
+        GLFW.setClipboardImpl(new GLFWClipboard() {
+            @Override
+            public String getClipboardString() {
+                ClipboardManager clipboard = UnityPlayerActivity.GLOBAL_CLIPBOARD;
+                ClipData clip = clipboard.getPrimaryClip();
+                if (clip == null || clip.getItemCount() == 0) return "";
+                CharSequence text = clip.getItemAt(0).getText();
+                return text == null ? "" : text.toString();
+            }
 
-    // Called from JRE side when a mod reads a gamepad through GLFW. QuestCraft turns gamepads into
-    // keyboard and mouse input instead, so the state that the mod reads stays empty.
-    @SuppressWarnings("unused")
-    private static void onDirectInputEnable() {}
-
-    // Called from JRE side. The game's window is virtual, so it isn't scaled.
-    @SuppressWarnings("unused")
-    private static float getAndroidDPI() {
-        return 1f;
-    }
-
-    // Called from JRE side to use the launcher's SDL integration, which QuestCraft doesn't have
-    @SuppressWarnings("unused")
-    private static boolean notifyLauncher(int type, int[] action) {
-        return false;
+            @Override
+            public void setClipboardString(String text) {
+                UnityPlayerActivity.GLOBAL_CLIPBOARD.setPrimaryClip(ClipData.newPlainText("Copy", text));
+            }
+        });
     }
 
     // Called from the engine when the game exits
@@ -201,22 +178,5 @@ public class CallbackBridge {
         synchronized (grabListeners) {
             grabListeners.remove(listener);
         }
-    }
-
-    @CriticalNative
-    public static native void nativeSetUseInputStackQueue(boolean useInputStackQueue);
-
-    @CriticalNative private static native boolean nativeSendChar(char codepoint);
-    // GLFW: GLFWCharModsCallback deprecated, but is Minecraft still use?
-    @CriticalNative private static native boolean nativeSendCharMods(char codepoint, int mods);
-    @CriticalNative private static native void nativeSendKey(int key, int scancode, int action, int mods);
-    // private static native void nativeSendCursorEnter(int entered);
-    @CriticalNative private static native void nativeSendCursorPos(float x, float y);
-    @CriticalNative private static native void nativeSendMouseButton(int button, int action, int mods);
-    @CriticalNative private static native void nativeSendScroll(double xoffset, double yoffset);
-    @CriticalNative private static native void nativeSendScreenSize(int width, int height);
-    public static native void nativeSetWindowAttrib(int attrib, int value);
-    static {
-        System.loadLibrary("pojavexec");
     }
 }

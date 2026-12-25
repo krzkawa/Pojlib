@@ -106,8 +106,6 @@ public class UnityPlayerActivity extends ActivityGroup implements IUnityPlayerLi
                 .remapLeftTrigger(true)
                 .remapRightTrigger(true)
                 .remapDpad(true));
-
-        CallbackBridge.nativeSetUseInputStackQueue(true);
     }
 
     public void reinitUnity() {

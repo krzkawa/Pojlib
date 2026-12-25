@@ -30,5 +30,3 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Pojlib"
-include ":jre_bridge"
-

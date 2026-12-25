@@ -58,19 +58,31 @@ public class RuntimeInstallerTest {
         File home = new File(folder.getRoot(), "jre");
         RuntimeInstaller.unpackTarXz(archive(tar -> {
             addFile(tar, "./release", "IMPLEMENTOR=\"x\"\nJAVA_VERSION=\"21.0.1\"\n");
-            addFile(tar, "./lib/libjli.so", "jli");
+            addFile(tar, "./lib/libjava.so", "java");
             addFile(tar, "./lib/modules", "modules");
-            addLink(tar, "./lib/link.so", "libjli.so");
+            addLink(tar, "./lib/link.so", "libjava.so");
         }), home);
 
         assertEquals(21, JavaRuntime.readMajorVersion(home));
-        assertArrayEquals("jli".getBytes(StandardCharsets.UTF_8), Files.readAllBytes(new File(home, "lib/link.so").toPath()));
+        assertArrayEquals("java".getBytes(StandardCharsets.UTF_8), Files.readAllBytes(new File(home, "lib/link.so").toPath()));
         // libjvm.so is missing
         assertFalse(JavaRuntime.JAVA_21.isInstalledIn(home));
         assertTrue(new File(home, "lib/server").mkdirs());
         assertTrue(new File(home, "lib/server/libjvm.so").createNewFile());
         assertTrue(JavaRuntime.JAVA_21.isInstalledIn(home));
         assertFalse(JavaRuntime.JAVA_25.isInstalledIn(home));
+
+        assertFalse(JavaRuntime.JAVA_21.isCurrentIn(home));
+        JavaRuntime.JAVA_21.markCurrentIn(home);
+        assertTrue(JavaRuntime.JAVA_21.isCurrentIn(home));
+    }
+
+    @Test
+    public void refusesDamagedArchives() throws IOException {
+        File archive = folder.newFile();
+        Files.write(archive.toPath(), "abc".getBytes(StandardCharsets.UTF_8));
+        RuntimeInstaller.checkHash(archive, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assertThrows(IOException.class, () -> RuntimeInstaller.checkHash(archive, JavaRuntime.JAVA_21.archives[0].sha256));
     }
 
     @Test

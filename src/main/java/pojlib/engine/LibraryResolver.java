@@ -1,6 +1,7 @@
 package pojlib.engine;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,23 +19,29 @@ public final class LibraryResolver {
      * @param versions The version jsons to merge. When a library is in more than one of them, the
      *                 first json wins, so a mod loader goes before the Minecraft version it's for.
      */
-    public static List<ResolvedLibrary> resolve(VersionInfo... versions) {
-        Map<String, ResolvedLibrary> libraries = new LinkedHashMap<>();
+    public static List<ResolvedLibrary> resolve(Substitutions substitutions, VersionInfo... versions) {
+        Map<String, List<ResolvedLibrary>> libraries = new LinkedHashMap<>();
         for (VersionInfo version : versions) {
             for (VersionInfo.Library library : version.libraries) {
                 if (!Rules.allow(library.rules)) continue;
 
                 MavenCoordinate coordinate = MavenCoordinate.parse(library.name);
-                // The engine has its own, see LwjglComponent
-                if (coordinate.group.equals("org.lwjgl")) continue;
+                if (libraries.containsKey(coordinate.key())) continue;
 
-                ResolvedLibrary resolved = resolve(library, coordinate);
-                if (resolved != null && !libraries.containsKey(coordinate.key())) {
-                    libraries.put(coordinate.key(), resolved);
+                List<ResolvedLibrary> resolved;
+                if (Substitutions.appliesTo(coordinate)) {
+                    resolved = substitutions.replace(coordinate);
+                } else {
+                    ResolvedLibrary single = resolve(library, coordinate);
+                    resolved = single == null ? Collections.emptyList() : Collections.singletonList(single);
                 }
+                if (!resolved.isEmpty()) libraries.put(coordinate.key(), resolved);
             }
         }
-        return new ArrayList<>(libraries.values());
+
+        List<ResolvedLibrary> all = new ArrayList<>();
+        for (List<ResolvedLibrary> resolved : libraries.values()) all.addAll(resolved);
+        return all;
     }
 
     private static ResolvedLibrary resolve(VersionInfo.Library library, MavenCoordinate coordinate) {
@@ -54,7 +61,7 @@ public final class LibraryResolver {
         return new ResolvedLibrary(library.name, coordinate.path(), repository + coordinate.path(), library.sha1, 0);
     }
 
-    /** The same replacements that Amethyst makes: older builds of these don't work on Android */
+    /** Older builds of these don't work on Android */
     private static ResolvedLibrary replaceForAndroid(MavenCoordinate coordinate) {
         if (coordinate.key().equals("net.java.dev.jna:jna")
                 && MavenCoordinate.compareVersions(coordinate.version, "5.13.0") < 0) {

@@ -12,7 +12,7 @@ import android.system.Os;
 import android.util.ArrayMap;
 import android.util.Log;
 
-import com.oracle.dalvik.VMLauncher;
+import org.lwjgl.glfw.CallbackBridge;
 
 import org.apache.commons.io.FileUtils;
 
@@ -26,12 +26,14 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+import git.artdeell.mojo.utils.jre.VMLoadException;
+
 import pojlib.API;
 import pojlib.account.MinecraftAccount;
 import pojlib.engine.GameInstaller;
 import pojlib.engine.JavaRuntime;
+import pojlib.engine.JvmLauncher;
 import pojlib.engine.LaunchCommand;
-import pojlib.engine.LwjglComponent;
 import pojlib.engine.RuntimeInstaller;
 import pojlib.util.json.MinecraftInstances;
 
@@ -39,28 +41,10 @@ public class JREUtils {
     private JREUtils() {}
 
     private static final String GRAPHICS_LIBRARY = "libmobileglues.so";
-    public static String LD_LIBRARY_PATH;
+    // The size of the game's virtual window. Vivecraft renders the eyes in the headset's own resolution.
+    private static final int WINDOW_WIDTH = 1280;
+    private static final int WINDOW_HEIGHT = 720;
     private static File runtimeHome;
-
-    /** @return true if the runtime works. False means that it has to be installed again. */
-    private static boolean initJavaRuntime() {
-        // In the order they depend on each other
-        for (String library : new String[]{"libjli.so", "server/libjvm.so", "libverify.so", "libjava.so", "libnet.so", "libnio.so"}) {
-            File file = new File(runtimeHome, "lib/" + library);
-            if (!dlopen(file.getAbsolutePath())) {
-                Logger.getInstance().appendToLog("ERROR! Could not load " + file);
-                return false;
-            }
-        }
-
-        // The game starts without these
-        for (String library : new String[]{"libawt.so", "libawt_headless.so", "libfreetype.so", "libfontmanager.so"}) {
-            if (!dlopen(new File(runtimeHome, "lib/" + library).getAbsolutePath())) {
-                Logger.getInstance().appendToLog("WARN! Could not load " + library);
-            }
-        }
-        return true;
-    }
 
     private static void initializeExtraNatives(MinecraftInstances.Instance instance) {
         if (instance.extraNatives == null) return;
@@ -114,10 +98,10 @@ public class JREUtils {
         Log.i("jrelog-logcat","Logcat thread started");
     }
 
-    private static void relocateLibPath(Context ctx, MinecraftInstances.Instance instance) {
-        LD_LIBRARY_PATH = runtimeHome + "/lib/server:" + runtimeHome + "/lib:" +
-                "/system/lib64:/vendor/lib64:/vendor/lib64/hw:" + ctx.getDataDir().toPath().resolve(instance.instanceName) + ":" +
-                ctx.getApplicationInfo().nativeLibraryDir;
+    private static String libraryPath(Context ctx, MinecraftInstances.Instance instance) {
+        // Java's own libraries first, some of them have the same names as others on the system
+        return runtimeHome + "/lib:" + runtimeHome + "/lib/server:" + ctx.getApplicationInfo().nativeLibraryDir + ":" +
+                "/system/lib64:/vendor/lib64:/vendor/lib64/hw:" + ctx.getDataDir().toPath().resolve(instance.instanceName);
     }
 
     private static void setJavaEnvironment(Activity activity, MinecraftInstances.Instance instance) throws IOException, ErrnoException {
@@ -134,15 +118,7 @@ public class JREUtils {
         envMap.put("POJLIB_RENDERER", "MobileGLUES");
         envMap.put("MG_DIR_PATH", mobileGluesDir.getAbsolutePath());
 
-        envMap.put("LD_LIBRARY_PATH", LD_LIBRARY_PATH);
         envMap.put("PATH", runtimeHome + "/bin:" + Os.getenv("PATH"));
-
-        // Read by Amethyst's engine
-        envMap.put("POJAV_NATIVEDIR", nativeLibraryDir);
-        envMap.put("AMETHYST_RENDERER", "opengles_mobileglues");
-        envMap.put("POJAVEXEC_EGL", GRAPHICS_LIBRARY);
-        envMap.put("LIBGL_ES", "3");
-        envMap.put("FORCE_VSYNC", "false");
 
         File customEnvFile = new File(Constants.USER_HOME, "custom_env.txt");
         if (customEnvFile.exists() && customEnvFile.isFile()) {
@@ -160,8 +136,6 @@ public class JREUtils {
             Logger.getInstance().appendToLog("Added custom env: " + env.getKey() + "=" + env.getValue());
             Os.setenv(env.getKey(), env.getValue(), true);
         }
-
-        net.kdt.pojavlaunch.utils.JREUtils.setLdLibraryPath(LD_LIBRARY_PATH);
     }
 
     /**
@@ -172,27 +146,23 @@ public class JREUtils {
      */
     public static boolean prelaunchCheck(Activity activity, MinecraftInstances.Instance instance, boolean online) throws Exception {
         if (online) GameInstaller.install(activity, instance);
-        else GameInstaller.prepareOffline(activity, instance);
+        else GameInstaller.prepareOffline(instance);
 
         JavaRuntime runtime = JavaRuntime.select(instance.javaVersion);
         File nativeLibraryDir = new File(activity.getApplicationInfo().nativeLibraryDir);
         runtimeHome = runtime.home(activity.getFilesDir());
-        relocateLibPath(activity, instance);
         setJavaEnvironment(activity, instance);
 
         if (online) RuntimeInstaller.install(runtime, activity.getFilesDir(), nativeLibraryDir, false);
-        if (!initJavaRuntime()) {
-            if (!online) return false;
-            RuntimeInstaller.install(runtime, activity.getFilesDir(), nativeLibraryDir, true);
-            if (!initJavaRuntime()) return false;
-        }
+        else if (!runtime.isInstalledIn(runtimeHome)) return false;
 
         // The runtime of versions before the engine was replaced takes up about 200 MB
         FileUtils.deleteQuietly(new File(activity.getFilesDir(), "runtimes/JRE"));
         return true;
     }
 
-    public static int launchJavaVM(Activity activity, MinecraftAccount account, MinecraftInstances.Instance instance) throws IOException {
+    /** Runs the game. When it exits, this doesn't return: the whole process is replaced by a new launcher. */
+    public static void launchJavaVM(Activity activity, MinecraftAccount account, MinecraftInstances.Instance instance) throws IOException, ErrnoException, InterruptedException {
         LaunchCommand command = new LaunchCommand();
         command.privateRoot = activity.getFilesDir();
         command.cacheDir = activity.getCacheDir();
@@ -201,10 +171,10 @@ public class JREUtils {
         command.classpath = instance.classpath;
         command.mainClass = instance.mainClass;
         command.gameArguments = instance.generateGameArgs(account);
+        command.gameArguments.addAll(Arrays.asList(
+                "--width", String.valueOf(WINDOW_WIDTH), "--height", String.valueOf(WINDOW_HEIGHT)));
         if (instance.jvmArguments != null) command.versionArguments = Arrays.asList(instance.jvmArguments);
         command.runtime = JavaRuntime.select(instance.javaVersion);
-        command.lwjgl = LwjglComponent.byVersion(instance.lwjglVersion);
-        command.graphicsLibrary = GRAPHICS_LIBRARY;
         command.dnsConfig = prepareDnsConfig(activity);
         command.androidVersion = Build.VERSION.RELEASE;
         command.language = System.getProperty("user.language");
@@ -212,6 +182,7 @@ public class JREUtils {
         setMemory(activity, command);
 
         FileUtils.forceMkdir(command.crashReportDir());
+        FileUtils.forceMkdir(command.lwjglNativesDir());
         initializeExtraNatives(instance);
 
         if (API.currentAcc != null && !API.currentAcc.uuid.isEmpty()) {
@@ -220,10 +191,16 @@ public class JREUtils {
             System.out.println("UUID is null! Make sure to log in!");
         }
 
-        chdir(instance.gameDir);
-        int exitCode = VMLauncher.launchJVM(command.build().toArray(new String[0]));
-        Logger.getInstance().appendToLog("Java Exit code: " + exitCode);
-        return exitCode;
+        CallbackBridge.prepare(WINDOW_WIDTH, WINDOW_HEIGHT);
+        JvmLauncher.setupGraphics(command.nativeLibraryDir, GRAPHICS_LIBRARY, WINDOW_WIDTH, WINDOW_HEIGHT,
+                activity.getWindowManager().getDefaultDisplay().getRefreshRate());
+        try {
+            JvmLauncher.run(activity, command, libraryPath(activity, instance));
+            Logger.getInstance().appendToLog("The game ended");
+        } catch (VMLoadException e) {
+            Logger.getInstance().appendToLog("ERROR! " + e.getMessage());
+        }
+        API.restartLauncher(activity);
     }
 
     private static void setMemory(Activity activity, LaunchCommand command) {
@@ -281,17 +258,12 @@ public class JREUtils {
         writer.close();
     }
 
-    private static int chdir(String path) {
-        return net.kdt.pojavlaunch.utils.JREUtils.chdir(path);
-    }
-
-    private static boolean dlopen(String libPath) {
-        return net.kdt.pojavlaunch.utils.JREUtils.dlopen(libPath);
-    }
+    private static native boolean dlopen(String libPath);
 
     public static native void logToLogger(final Logger logger);
 
     static {
         System.loadLibrary("istdio");
+        System.loadLibrary("questcraft");
     }
 }

@@ -48,16 +48,27 @@ public class SupportedVersionsTest {
     }
 
     @Test
-    public void usesLwjgl333() {
-        assertEquals(LwjglComponent.V3_3_3, LwjglComponent.select(version));
+    public void usesLwjglForAndroid() throws IOException {
+        Set<String> lwjgl = new HashSet<>();
+        for (ResolvedLibrary library : LibraryResolver.resolve(TestVersions.substitutions(), version)) {
+            if (!library.name.startsWith("org.lwjgl:")) continue;
+            assertTrue(library.url, library.url.startsWith("https://github.com/MojoLauncher/unilwjgl3-builder/"));
+            lwjgl.add(library.name);
+        }
+        // Vivecraft's OpenXR module is of this version
+        for (String name : new String[]{"lwjgl", "lwjgl-opengl", "lwjgl-stb", "lwjgl-tinyfd"}) {
+            assertTrue(name + " " + lwjgl, lwjgl.contains("org.lwjgl:" + name + ":3.3.3"));
+            assertTrue(name + " " + lwjgl, lwjgl.contains("org.lwjgl:" + name + ":3.3.3:natives-linux-arm64"));
+        }
+        assertTrue(lwjgl.contains("org.lwjgl:lwjgl-glfw:3.3.3"));
+        assertTrue(lwjgl.contains("org.lwjgl:lwjgl-openal:3.3.3"));
     }
 
     @Test
-    public void librariesWorkOnAndroid() {
+    public void librariesWorkOnAndroid() throws IOException {
         Set<String> paths = new HashSet<>();
         String jna = null;
-        for (ResolvedLibrary library : LibraryResolver.resolve(version)) {
-            assertFalse(library.name, library.name.startsWith("org.lwjgl:"));
+        for (ResolvedLibrary library : LibraryResolver.resolve(TestVersions.substitutions(), version)) {
             assertFalse(library.name, library.name.contains("windows") || library.name.contains("macos") || library.name.contains("osx"));
             assertTrue(library.url, library.url.startsWith("https://"));
             assertNotNull(library.name, library.sha1);

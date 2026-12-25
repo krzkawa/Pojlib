@@ -43,9 +43,9 @@ android {
     }
 }
 
-// Downloads the binaries of the engine from Amethyst's repository. engine.lock has the hashes, so
-// a build never uses anything else than what was tested.
-def engineDownloads = new File(gradle.gradleUserHomeDir, "caches/questcraft-engine/$amethystCommit")
+// Downloads the parts of the engine that aren't built here. engine.lock has the hashes, so a build
+// never uses anything else than what was tested.
+def engineDownloads = new File(gradle.gradleUserHomeDir, "caches/questcraft-engine/$mojoCommit")
 
 def downloadEngine = tasks.register("downloadEngine") {
     inputs.file("engine.lock")
@@ -54,18 +54,18 @@ def downloadEngine = tasks.register("downloadEngine") {
     doLast {
         file("engine.lock").eachLine { line ->
             if (line.isEmpty() || line.startsWith("#")) return
-            def (sha256, path) = line.split(" ", 2)
-            def target = new File(engineDownloads, path)
+            def (sha256, address) = line.split(" ", 2)
+            def target = new File(engineDownloads, address.substring(address.lastIndexOf("/") + 1))
             def hash = { MessageDigest.getInstance("SHA-256").digest(target.bytes).encodeHex().toString() }
             if (target.isFile() && hash() == sha256) return
 
             target.parentFile.mkdirs()
-            new URL("https://raw.githubusercontent.com/AngelAuraMC/Amethyst-Android/$amethystCommit/$path").withInputStream { input ->
+            new URL(address).withInputStream { input ->
                 target.withOutputStream { it << input }
             }
             if (hash() != sha256) {
                 target.delete()
-                throw new GradleException("$path doesn't have the hash in engine.lock")
+                throw new GradleException("$address doesn't have the hash in engine.lock")
             }
         }
     }
@@ -76,29 +76,19 @@ def unpackEngine = tasks.register("unpackEngine", Sync) {
     into("$buildDir/generated/engine")
     includeEmptyDirs = false
 
-    def amethyst = "$engineDownloads/app_pojavlauncher"
-    from("$amethyst/src/main/assets") {
-        into("assets")
-        // The app compares this with what it unpacked before
-        filesMatching("**/version") {
-            filter { "$it $amethystCommit" }
-        }
+    from("$engineDownloads/substitutions.json") {
+        into("assets/mojolauncher")
     }
-    ["3.3.3", "3.4.1"].each { version ->
-        from({ zipTree("$amethyst/libs/lwjgl-$version-natives-release.aar") }) {
-            include("assets/components/*/arm64-v8a/**")
-        }
+    from("$engineDownloads/libfreetype.so") {
+        into("jniLibs/arm64-v8a")
     }
-    ["MobileGlues-release", "openal-soft-release", "spirv-cross-natives"].each { library ->
-        from({ zipTree("$amethyst/libs/${library}.aar") }) {
+    ["shaderc", "spvc", "alsoft-android-aar-f369161d5f", "MobileGlues-release"].each { library ->
+        from({ zipTree("$engineDownloads/${library}.aar") }) {
             include("jni/arm64-v8a/*.so")
             // The NDK that builds this project has its own
             exclude("**/libc++_shared.so")
             eachFile { it.path = it.path.replaceFirst("jni/", "jniLibs/") }
         }
-    }
-    from(project(":jre_bridge").tasks.named("jar")) {
-        into("assets/components/bridge")
     }
 }
 

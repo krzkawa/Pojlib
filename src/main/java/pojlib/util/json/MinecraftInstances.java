@@ -82,7 +82,6 @@ public class MinecraftInstances {
         // Launch info for the engine, see GameInstaller. Instances of older versions don't have it yet.
         public int engineVersion;
         public int javaVersion;
-        public String lwjglVersion;
         /** The id of the mod loader's version json */
         public String loaderProfile;
         /** The JVM arguments that the version jsons ask for */

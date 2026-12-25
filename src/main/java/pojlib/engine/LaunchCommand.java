@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Builds the command line that the game's JVM is started with */
+/** Everything that the game's JVM is started with */
 public final class LaunchCommand {
     // The folders of the app
     public File privateRoot;
@@ -22,8 +22,6 @@ public final class LaunchCommand {
 
     // The engine
     public JavaRuntime runtime;
-    public LwjglComponent lwjgl;
-    public String graphicsLibrary;
     public File dnsConfig;
 
     // The device
@@ -33,14 +31,10 @@ public final class LaunchCommand {
     public long initialMemoryMB;
     public long maximumMemoryMB;
 
-    public List<String> build() {
+    /** @return the options in the form that JNI_CreateJavaVM takes, where each one is a single string */
+    public List<String> jvmOptions() {
         String natives = nativeLibraryDir.getAbsolutePath();
-        File lwjglNatives = lwjgl.nativesDir(privateRoot);
-        // LWJGL's own natives first, then the ones of the app like the OpenXR loader
-        String libraryPath = lwjglNatives.getAbsolutePath() + ":" + natives;
-
         List<String> command = new ArrayList<>();
-        command.add("java"); // argv[0] is the program name according to C standard
 
         command.add("-Xms" + Math.min(initialMemoryMB, maximumMemoryMB) + "M");
         command.add("-Xmx" + maximumMemoryMB + "M");
@@ -58,19 +52,21 @@ public final class LaunchCommand {
         command.add("-Dos.version=Android-" + androidVersion);
         // The default starts a helper program, which Android doesn't allow
         command.add("-Djdk.lang.Process.launchMechanism=FORK");
-        command.add("-Djava.library.path=" + libraryPath);
+        command.add("-Djava.library.path=" + natives);
 
-        command.add("-Dorg.lwjgl.librarypath=" + libraryPath);
-        command.add("-Dorg.lwjgl.opengl.libname=" + graphicsLibrary);
+        // Searched before the jars, so that Vivecraft gets the headset's OpenXR loader
+        command.add("-Dorg.lwjgl.librarypath=" + natives);
+        // LWJGL unpacks its other natives here. It has to be private storage, code can't be loaded from the shared one.
+        command.add("-Dorg.lwjgl.system.SharedLibraryExtractPath=" + lwjglNativesDir());
+        // MojoLauncher gives LWJGL the library from JvmLauncher.setupGraphics for this name
+        command.add("-Dorg.lwjgl.opengl.libname=libGLMojo.so");
         command.add("-Dorg.lwjgl.opengles.libname=/system/lib64/libGLESv3.so");
-        command.add("-Dorg.lwjgl.egl.libname=/system/lib64/libEGL_dri.so");
         command.add("-Dorg.lwjgl.vulkan.libname=libvulkan.so");
         // Java has an older Freetype that would be found first
-        command.add("-Dorg.lwjgl.freetype.libname=" + new File(lwjglNatives, "libfreetype.so"));
+        command.add("-Dorg.lwjgl.freetype.libname=" + new File(nativeLibraryDir, "libfreetype.so"));
         command.add("-Dorg.lwjgl.spvc.libname=spirv-cross-c-shared");
         // There is no jemalloc for Android in the engine
         command.add("-Dorg.lwjgl.system.allocator=system");
-        command.add("-Dglfwstub.initEgl=false");
         // Our OpenAL and Vivecraft's OpenXR loader aren't LWJGL's own builds, which it warns about.
         // The build already checks the engine's files.
         command.add("-Dorg.lwjgl.util.NoHashChecks=true");
@@ -87,18 +83,15 @@ public final class LaunchCommand {
         command.add("-Dsodium.checks.issue2561=false");
         command.add("-Dloader.disable_forked_guis=true");
 
-        // Brings Unity back when the game exits
-        command.add("-javaagent:" + EngineAssets.bridgeJar(privateRoot));
-
-        for (String argument : versionArguments) {
+        for (String argument : VersionArguments.joinValues(versionArguments)) {
             command.add(VersionArguments.fillPlaceholders(argument, new File(cacheDir, "natives").getAbsolutePath()));
         }
-
-        command.add("-cp");
-        command.add(classpath);
-        command.add(mainClass);
-        command.addAll(gameArguments);
+        command.add("-Djava.class.path=" + classpath);
         return command;
+    }
+
+    public File lwjglNativesDir() {
+        return new File(privateRoot, "engine/lwjgl");
     }
 
     public File crashReportDir() {

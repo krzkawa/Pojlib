@@ -12,53 +12,66 @@ LOCAL_MODULE := openxr_loader
 LOCAL_SRC_FILES := libopenxr_loader.so
 include $(PREBUILT_SHARED_LIBRARY)
 
-# Linker namespace helpers that Amethyst's engine depends on
+# MojoLauncher's engine. The mojolauncher directory is synced from upstream, see docs/MOJOLAUNCHER.md
+
+# Shares the OpenGL and Vulkan libraries between the parts of the engine
 include $(CLEAR_VARS)
-LOCAL_LDLIBS := -llog
-LOCAL_MODULE := androidnsbypass
-LOCAL_C_INCLUDES := $(LOCAL_PATH)/androidnsbypass/include
-LOCAL_EXPORT_C_INCLUDES := $(LOCAL_PATH)/androidnsbypass/include
-LOCAL_CPPFLAGS := -std=c++17
+LOCAL_LDLIBS := -llog -ldl
+LOCAL_MODULE := mojoexec
+LOCAL_C_INCLUDES := $(LOCAL_PATH)/mojolauncher/mojoexec
+LOCAL_EXPORT_C_INCLUDES := $(LOCAL_PATH)/mojolauncher/mojoexec/include
+# MojoLauncher builds with a newer NDK, where bool needs no include
+LOCAL_CFLAGS := -std=gnu2x -DUSE_ARM64_LOCATOR
+LOCAL_LDFLAGS := -Wl,--version-script=$(LOCAL_PATH)/mojolauncher/mojoexec/version.script
 LOCAL_SRC_FILES := \
-    androidnsbypass/jni.c \
-    androidnsbypass/elf_soname_patcher.c \
-    androidnsbypass/nsbypass.c \
-    androidnsbypass/nsbypass_dlfcn.c \
-    androidnsbypass/utils.c \
-    androidnsbypass/android_linker_ns.cpp
+    mojolauncher/mojoexec/vulkan_loader.c \
+    mojolauncher/mojoexec/mojoexec.c \
+    mojolauncher/mojoexec/utils.c \
+    mojolauncher/mojoexec/affinity.c \
+    mojolauncher/mojoexec/driver_helper/nsbypass.c \
+    mojolauncher/mojoexec/driver_helper/fake_dlfcn.c \
+    mojolauncher/mojoexec/driver_helper/func_locator.c \
+    mojolauncher/mojoexec/driver_helper/arm64_func_locator.c
+LOCAL_C_INCLUDES += $(LOCAL_PATH)/mojolauncher/mojoexec/include
 include $(BUILD_SHARED_LIBRARY)
 
-# Amethyst's engine. The amethyst directory is synced from upstream, see docs/AMETHYST.md
+# GLFW with an Android backend
 include $(CLEAR_VARS)
-LOCAL_LDLIBS := -ldl -llog -landroid
-LOCAL_MODULE := pojavexec
-LOCAL_C_INCLUDES := $(LOCAL_PATH)/amethyst
-LOCAL_EXPORT_C_INCLUDES := $(LOCAL_PATH)/amethyst
-LOCAL_SHARED_LIBRARIES := androidnsbypass
-LOCAL_SRC_FILES := \
-    amethyst/bigcoreaffinity.c \
-    amethyst/egl_bridge.c \
-    amethyst/ctxbridges/loader_dlopen.c \
-    amethyst/ctxbridges/gl_bridge.c \
-    amethyst/ctxbridges/osm_bridge.c \
-    amethyst/ctxbridges/egl_loader.c \
-    amethyst/ctxbridges/osmesa_loader.c \
-    amethyst/ctxbridges/swap_interval_no_egl.c \
-    amethyst/environ/environ.c \
-    amethyst/jvm_hooks/emui_iterator_fix_hook.c \
-    amethyst/jvm_hooks/java_exec_hooks.c \
-    amethyst/jvm_hooks/lwjgl_dlopen_hook.c \
-    amethyst/input_bridge_v3.c \
-    amethyst/jre_launcher.c \
-    amethyst/utils.c \
-    questcraft/xr_bridge.c \
-    questcraft/launcher_bridge.c
+LOCAL_LDLIBS := -llog -landroid -ldl -lm
+LOCAL_MODULE := glfw
+LOCAL_C_INCLUDES := $(LOCAL_PATH)/mojolauncher/glfw/include $(LOCAL_PATH)/mojolauncher/glfw/src
+LOCAL_CFLAGS := -std=gnu99 -fvisibility=hidden -D_GLFW_ANDROID -D_GLFW_BUILD_DLL -Wno-nullability-completeness
+LOCAL_SHARED_LIBRARIES := mojoexec
+LOCAL_SRC_FILES := $(addprefix mojolauncher/glfw/src/, \
+    context.c init.c input.c monitor.c platform.c vulkan.c window.c egl_context.c osmesa_context.c \
+    null_init.c null_monitor.c null_window.c null_joystick.c \
+    posix_module.c posix_time.c posix_thread.c \
+    android_init.c android_joystick.c android_monitor.c android_window.c android_window_hook.c android_input_queue.c)
+include $(BUILD_SHARED_LIBRARY)
+
+# Starts the game's JVM
+include $(CLEAR_VARS)
+LOCAL_LDLIBS := -llog -ldl
+LOCAL_MODULE := mojort
+LOCAL_CFLAGS := -std=gnu2x
+LOCAL_C_INCLUDES := $(LOCAL_PATH)/mojolauncher/mojort
+LOCAL_SHARED_LIBRARIES := mojoexec
+LOCAL_SRC_FILES := $(addprefix mojolauncher/mojort/, \
+    jvm_hooks/emui_iterator_fix_hook.c jvm_hooks/java_exec_hooks.c jvm_hooks/lwjgl_dlopen_hook.c \
+    jre_launcher/jre_launcher.c jre_launcher/native_library_hook.c jre_launcher/elf_hinter.c jre_launcher/abort_wait.c \
+    utils.c minibridge.c)
+include $(BUILD_SHARED_LIBRARY)
+
+include $(CLEAR_VARS)
+LOCAL_LDLIBS := -ldl
+LOCAL_MODULE := questcraft
+LOCAL_SRC_FILES := questcraft/launcher_state.c
 include $(BUILD_SHARED_LIBRARY)
 
 include $(CLEAR_VARS)
 LOCAL_LDLIBS := -llog -landroid -lGLESv3 -lvulkan -lEGL
 LOCAL_CFLAGS := -DXR_USE_PLATFORM_ANDROID -DXR_USE_GRAPHICS_API_OPENGL_ES
-LOCAL_SHARED_LIBRARIES := pojavexec openxr_loader
+LOCAL_SHARED_LIBRARIES := questcraft openxr_loader
 LOCAL_MODULE := vloader
 LOCAL_SRC_FILES := questcraft/vloader.cpp
 include $(BUILD_SHARED_LIBRARY)
@@ -67,15 +80,9 @@ include $(BUILD_SHARED_LIBRARY)
 include $(CLEAR_VARS)
 LOCAL_LDLIBS := -llog -landroid -lGLESv3 -lvulkan -lEGL
 LOCAL_CFLAGS := -DXR_USE_PLATFORM_ANDROID -DXR_USE_GRAPHICS_API_OPENGL_ES
-LOCAL_SHARED_LIBRARIES := pojavexec openxr_loader
+LOCAL_SHARED_LIBRARIES := questcraft openxr_loader
 LOCAL_MODULE := qcxr
 LOCAL_SRC_FILES := questcraft/vloader.cpp
-include $(BUILD_SHARED_LIBRARY)
-
-include $(CLEAR_VARS)
-LOCAL_SHARED_LIBRARIES := pojavexec
-LOCAL_MODULE := questcraft_bridge
-LOCAL_SRC_FILES := questcraft/jvm_bridge.c
 include $(BUILD_SHARED_LIBRARY)
 
 include $(CLEAR_VARS)

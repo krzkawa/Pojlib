@@ -1,0 +1,70 @@
+# The MojoLauncher engine
+
+Pojlib runs Minecraft with the engine of [MojoLauncher](https://github.com/MojoLauncher/MojoLauncher), a
+maintained launcher that grew out of PojavLauncher. This page is about how the two fit together, and how to update it.
+
+## What comes from where
+
+| Part | Source | Where |
+| --- | --- | --- |
+| GLFW for Android (`libglfw`), graphics loading (`libmojoexec`), JVM startup (`libmojort`) | MojoLauncher, with a small patch | `src/main/jni/mojolauncher` |
+| The Java side of those libraries | MojoLauncher | `src/main/java/git/artdeell/{dnbootstrap,mojoexec}` |
+| The rest of MojoLauncher's Java API that native code calls | QuestCraft | `src/main/java/git/artdeell/mojo` |
+| LWJGL 3.3.3 and 3.4.1 | [unilwjgl3-builder](https://github.com/MojoLauncher/unilwjgl3-builder), as listed in `substitutions.json` | downloaded on the headset |
+| `substitutions.json`, FreeType, shaderc, SPIRV-Cross, OpenAL | MojoLauncher's binaries | downloaded by the build, see `engine.lock` |
+| MobileGlues, the renderer | the copy in Amethyst-Android | downloaded by the build, see `engine.lock` |
+| Java 21 and 25 | [jre-download](https://github.com/MojoLauncher/jre-download) | downloaded on the headset, see `JavaRuntime` |
+| OpenXR handles (`libvloader`, `libqcxr`) | QuestCraft | `src/main/jni/questcraft` |
+| Version selection, installation, launch arguments | QuestCraft | `src/main/java/pojlib/engine` |
+
+Unity only uses `pojlib.API`, `pojlib.UnityPlayerActivity` and the instance fields. Those kept their names and
+signatures, so the engine can change without the Unity project noticing.
+
+## How a launch works
+
+1. `API.prelaunch` calls `GameInstaller`, which installs what is missing and stores the Java version and JVM
+   arguments in the instance. `Substitutions` replaces Mojang's LWJGL with MojoLauncher's here. Instances of
+   older versions of QuestCraft are migrated, which needs an internet connection once.
+2. `JREUtils` sets the environment and installs the Java runtime when needed.
+3. `JvmLauncher.setupGraphics` loads MobileGlues through MojoExec, and tells GLFW the size of the window.
+4. `LaunchCommand` builds the JVM options, and MojoLauncher's `JavaRunner` starts the JVM in Unity's process.
+5. Minecraft creates its window. There is no Android surface in VR, so GLFW gives it a pbuffer.
+6. Vivecraft gets that context through `VLoader`, and gives OpenXR the frames for both eyes.
+7. When the game exits or crashes, native code calls `ExitActivity`, which goes back to Unity.
+
+## Decisions
+
+- **MojoLauncher's sources are copied, not a dependency.** It is an app and doesn't publish its engine as a
+  library. The copy has as few changes as possible, all marked with `QuestCraft:`.
+- **Two changes to GLFW.** The EGL config has to support pbuffers and OpenGL ES 3, because the context is shared with
+  OpenXR. The input queue drops events that don't fit: a game that is loading doesn't poll, and controllers
+  would fill the memory behind the queue.
+- **MobileGlues instead of MojoLauncher's own renderer.** That one is only available as a build artifact behind a
+  GitHub login. MobileGlues is what QuestCraft used before.
+- **LWJGL is at least 3.3.3.** Vivecraft brings the OpenXR and OpenVR modules of 3.3.3, so the core has to match.
+- **Java 17 isn't used.** Minecraft 1.19 and 1.20 run on Java 21, as they did in QuestCraft before. It has the
+  generational ZGC, whose short pauses matter for VR. Java 25 also uses compact object headers to save memory.
+- **JNA natives are downloaded per version.** JNA refuses natives of another version, and QuestCraft shipped only one.
+- **commons-compress stays at 1.24.0.** The D8 of Android Gradle Plugin 7.4.2, which Unity 2022.3 uses, crashes on
+  1.25.0, and on the commons-lang3 that 1.26 needs.
+- **Left out of MojoLauncher:** SDL, Turnip and the other renderers, the Forge installer, and its user interface.
+
+## Updating
+
+1. Copy the new sources over `src/main/jni/mojolauncher`: `glfw` and `mojoexec` are submodules of MojoLauncher, and
+   `mojort` is `app_mojo/src/main/jni`. Only the files that are there now are needed. Then apply the changes again:
+   `patch -p1 -d src/main/jni/mojolauncher < src/main/jni/questcraft/mojolauncher.patch`
+2. Copy the classes in `src/main/java/git/artdeell/{dnbootstrap,mojoexec}`, and compare our `git/artdeell/mojo`
+   with what the native code looks up.
+3. Set `mojoCommit` in `gradle.properties` and write the new addresses and hashes to `engine.lock`. The revision and
+   hashes of the Java runtimes are in `JavaRuntime`.
+4. Build, run the tests and check that no native method lost its implementation:
+   ```
+   ./gradlew testDebugUnitTest assembleRelease
+   tools/check_jni.py build/outputs/aar/Pojlib-release.aar [vivecraft.jar ...]
+   ```
+5. Add the metadata of new Minecraft versions to `src/test/resources/versions`. `SupportedVersionsTest` fails for
+   a version in `supportedVersions.json` that the engine has no parts for.
+
+The build needs JDK 17 and NDK 27.3.13750724, and `git lfs pull` for the libraries in `src/main/jniLibs` and
+`src/main/jni`.

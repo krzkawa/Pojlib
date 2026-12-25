@@ -1,0 +1,65 @@
+--- a/glfw/src/android_input_queue.c
++++ b/glfw/src/android_input_queue.c
+@@ -39,6 +39,12 @@
+ void _input_queue_push(queue_top_t* top, input_event_t* event) {
+     queue_t *current = &top->queues[atomic_load(&top->index)];
+     uint16_t ev_idx = atomic_fetch_add(&current->events_total, 1);
++    // QuestCraft: drop input that doesn't fit. The game doesn't poll while it's loading, and without
++    // this the events would be written past the end of the queue.
++    if(ev_idx >= INPUT_QUEUE_SIZE) {
++        atomic_store(&current->events_total, INPUT_QUEUE_SIZE);
++        return;
++    }
+     input_event_t *put_event = &current->events[ev_idx];
+     memcpy(put_event, event, sizeof(input_event_t));
+     pthread_cond_broadcast(&top->wait_cond);
+@@ -47,7 +53,10 @@
+ void _input_queue_dequeue(queue_top_t* top, dequeue_callback_t cb) {
+     // Atomically switch queue 0 to 1 (or 1 to 0) by flipping the bit
+     queue_t *current = &top->queues[atomic_fetch_xor(&top->index, 0b1)];
+-    for(uint16_t i = 0; i < current->events_total; i++) {
++    // QuestCraft: the total can be too high for a moment while an event is dropped
++    uint16_t events_total = current->events_total;
++    if(events_total > INPUT_QUEUE_SIZE) events_total = INPUT_QUEUE_SIZE;
++    for(uint16_t i = 0; i < events_total; i++) {
+         cb(&current->events[i]);
+     }
+     current->events_total = 0;
+--- a/glfw/src/android_input_queue.h
++++ b/glfw/src/android_input_queue.h
+@@ -10,6 +10,9 @@
+ #include <pthread.h>
+ #include <stdbool.h>
+ 
++// QuestCraft: named, because the queue checks it now
++#define INPUT_QUEUE_SIZE 512
++
+ typedef struct {
+     int32_t type;
+     union {
+@@ -22,7 +25,7 @@
+ 
+ typedef struct {
+     _Atomic uint16_t events_total;
+-    input_event_t events[512];
++    input_event_t events[INPUT_QUEUE_SIZE];
+ } queue_t;
+ 
+ typedef struct {
+--- a/glfw/src/egl_context.c
++++ b/glfw/src/egl_context.c
+@@ -114,6 +114,14 @@
+     else
+         surfaceTypeBit = EGL_WINDOW_BIT;
+ 
++#if defined(_GLFW_ANDROID)
++    // QuestCraft: the window never gets a surface in VR, only a pbuffer. The context is shared with
++    // OpenXR, which needs a config made for OpenGL ES 3.
++    surfaceTypeBit = EGL_PBUFFER_BIT;
++    if (ctxconfig->client == GLFW_OPENGL_ES_API && ctxconfig->major >= 3)
++        apiBit = 0x0040; // EGL_OPENGL_ES3_BIT
++#endif
++
+     if (fbconfig->stereo)
+     {
+         _glfwInputError(GLFW_FORMAT_UNAVAILABLE, "EGL: Stereo rendering not supported");

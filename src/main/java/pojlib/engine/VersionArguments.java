@@ -61,6 +61,19 @@ public final class VersionArguments {
         arguments.add(argument);
     }
 
+    /** The java program also takes "--option value", but the JVM itself only takes "--option=value" */
+    static List<String> joinValues(List<String> arguments) {
+        List<String> joined = new ArrayList<>();
+        for (int i = 0; i < arguments.size(); i++) {
+            String argument = arguments.get(i);
+            if (argument.equals("-p")) argument = "--module-path";
+            boolean hasValue = argument.startsWith("--") && argument.indexOf('=') == -1
+                    && i + 1 < arguments.size() && !arguments.get(i + 1).startsWith("-");
+            joined.add(hasValue ? argument + "=" + arguments.get(++i) : argument);
+        }
+        return joined;
+    }
+
     public static String fillPlaceholders(String argument, String nativesDirectory) {
         return argument
                 .replace("${natives_directory}", nativesDirectory)
