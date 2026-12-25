@@ -1,0 +1,80 @@
+package pojlib.engine;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.Parameterized;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import pojlib.install.VersionInfo;
+
+/** Checks that the engine has all the parts for each version in supportedVersions.json */
+@RunWith(Parameterized.class)
+public class SupportedVersionsTest {
+    @Parameterized.Parameters(name = "{0}")
+    public static List<String> versions() throws IOException {
+        String json = new String(Files.readAllBytes(Paths.get("supportedVersions.json")), StandardCharsets.UTF_8);
+        List<String> versions = new ArrayList<>();
+        for (JsonElement version : JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("supportedVersions")) {
+            versions.add(version.getAsString());
+        }
+        return versions;
+    }
+
+    private final VersionInfo version;
+
+    public SupportedVersionsTest(String id) throws IOException {
+        version = TestVersions.read(id);
+    }
+
+    @Test
+    public void runsOnJava21() {
+        assertEquals(JavaRuntime.JAVA_21, JavaRuntime.select(version.javaVersion.majorVersion));
+    }
+
+    @Test
+    public void usesLwjgl333() {
+        assertEquals(LwjglComponent.V3_3_3, LwjglComponent.select(version));
+    }
+
+    @Test
+    public void librariesWorkOnAndroid() {
+        Set<String> paths = new HashSet<>();
+        String jna = null;
+        for (ResolvedLibrary library : LibraryResolver.resolve(version)) {
+            assertFalse(library.name, library.name.startsWith("org.lwjgl:"));
+            assertFalse(library.name, library.name.contains("windows") || library.name.contains("macos") || library.name.contains("osx"));
+            assertTrue(library.url, library.url.startsWith("https://"));
+            assertNotNull(library.name, library.sha1);
+            assertTrue("Twice: " + library.path, paths.add(library.path));
+            if (library.name.startsWith("net.java.dev.jna:jna:")) jna = library.name.substring("net.java.dev.jna:jna:".length());
+        }
+        assertNotNull(jna);
+        assertTrue(jna, MavenCoordinate.compareVersions(jna, "5.13.0") >= 0);
+    }
+
+    @Test
+    public void hasTheRest() {
+        assertNotNull(version.assetIndex.id);
+        assertNotNull(version.downloads.client.url);
+        for (String argument : VersionArguments.jvmArguments(version)) {
+            assertFalse(argument, VersionArguments.fillPlaceholders(argument, "/natives").contains("${"));
+            assertFalse(argument, argument.contains("XstartOnFirstThread") || argument.contains("HeapDumpPath=MojangTricks"));
+        }
+    }
+}
