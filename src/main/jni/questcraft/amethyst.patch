@@ -1,0 +1,105 @@
+--- a/ctxbridges/bridge_tbl.h
++++ b/ctxbridges/bridge_tbl.h
+@@ -8,6 +8,7 @@
+ #include <ctxbridges/common.h>
+ #include <ctxbridges/gl_bridge.h>
+ #include <ctxbridges/osm_bridge.h>
++#include "../../questcraft/xr_bridge.h"
+ 
+ typedef basic_render_window_t* (*br_init_context_t)(basic_render_window_t* share);
+ typedef void (*br_make_current_t)(basic_render_window_t* bundle);
+@@ -42,4 +43,15 @@
+     br_swap_interval = gl_swap_interval;
+ }
+ 
++// QuestCraft: windowless rendering for OpenXR
++void set_xr_bridge_tbl() {
++    br_init = xr_init;
++    br_init_context = (br_init_context_t) xr_init_context;
++    br_make_current = (br_make_current_t) xr_make_current;
++    br_get_current = (br_get_current_t) xr_get_current;
++    br_swap_buffers = xr_swap_buffers;
++    br_setup_window = xr_setup_window;
++    br_swap_interval = xr_swap_interval;
++}
++
+ #endif //POJAVLAUNCHER_BRIDGE_TBL_H
+--- a/egl_bridge.c
++++ b/egl_bridge.c
+@@ -170,7 +170,9 @@
+             setenv("MESA_ANDROID_NO_KMS_SWRAST", "1", 1);
+             setenv("MESA_LOADER_DRIVER_OVERRIDE", "zink", true);
+         }
+-        set_gl_bridge_tbl();
++        // QuestCraft: without a window the frames go to OpenXR swapchains, not to a surface
++        if (pojav_environ->pojavWindow == NULL) set_xr_bridge_tbl();
++        else set_gl_bridge_tbl();
+     } else if (strcmp(renderer, "vulkan_zink") == 0) {
+         pojav_environ->config_renderer = RENDERER_VK_ZINK;
+         load_vulkan();
+@@ -191,6 +193,13 @@
+         printf("Failed to attach Java-side JNIEnv to GLFW thread\n");
+         return 0;
+     }
++    // QuestCraft: Unity owns the only Android surface, so the game always runs windowless
++    if(pojav_environ->pojavWindow == NULL) {
++        xr_get_window_size(&pojav_environ->savedWidth, &pojav_environ->savedHeight);
++        updateMonitorSize(pojav_environ->savedWidth, pojav_environ->savedHeight);
++        pojavInitOpenGL();
++        return br_init != NULL;
++    }
+     ANativeWindow_acquire(pojav_environ->pojavWindow);
+     pojav_environ->savedWidth = ANativeWindow_getWidth(pojav_environ->pojavWindow);
+     pojav_environ->savedHeight = ANativeWindow_getHeight(pojav_environ->pojavWindow);
+--- a/environ/environ.h
++++ b/environ/environ.h
+@@ -66,6 +66,11 @@
+     bool shouldUpdateMonitorSize, monitorSizeConsumed;
+     int savedWidth, savedHeight;
+     GLFWgamepadstate gamepadState;
++    // QuestCraft: state needed to hand the Android session over to OpenXR and Unity.
++    // See questcraft/launcher_bridge.c
++    jobject activity;
++    jclass apiClass;
++    jmethodID method_restartUnity;
+ #define ADD_CALLBACK_WWIN(NAME) \
+     GLFW_invoke_##NAME##_func* GLFW_invoke_##NAME;
+     ADD_CALLBACK_WWIN(Char);
+--- a/input_bridge_v3.c
++++ b/input_bridge_v3.c
+@@ -24,6 +24,7 @@
+ #include "utils.h"
+ #include "environ/environ.h"
+ #include "jvm_hooks/jvm_hooks.h"
++#include "../questcraft/launcher_bridge.h"
+ 
+ #define EVENT_TYPE_CHAR 1000
+ #define EVENT_TYPE_CHAR_MODS 1001
+@@ -54,6 +55,7 @@
+         pojav_environ->method_getAndroidDPI = (*dvEnv)->GetStaticMethodID(dvEnv, pojav_environ->bridgeClazz, "getAndroidDPI", "()F");
+         pojav_environ->method_notifyLauncher = (*dvEnv)->GetStaticMethodID(dvEnv, pojav_environ->bridgeClazz, "notifyLauncher", "(I[I)Z");
+         pojav_environ->isUseStackQueueCall = JNI_FALSE;
++        questcraft_on_dalvik_load(dvEnv); // QuestCraft: Unity/OpenXR session hooks
+     } else if (pojav_environ->dalvikJavaVMPtr != vm) {
+         LOGI("Saving JVM environ...");
+         pojav_environ->runtimeJavaVMPtr = vm;
+@@ -581,18 +583,4 @@
+     return (*env)->NewDirectByteBuffer(env, &pojav_environ->gamepadState.axes, sizeof(pojav_environ->gamepadState.axes));
+ }
+ 
+-// HACK: Legacy4J has faulty detection that hardwires us to GLFW unless we init SDL ourselves.
+-// This is a horribly made function that should really have more checks around it but meh.
+-#include <SDL3/SDL.h>
+-
+-static inline void initSubsystem(void) {
+-    typedef int (*SDL_Init_Func)(uint32_t flags);
+-    void* handle = dlopen("libSDL3.so", RTLD_NOW);
+-    SDL_Init_Func SDL_Init = (SDL_Init_Func)dlsym(handle, "SDL_Init");
+-    SDL_Init(SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK | SDL_INIT_EVENTS);
+-}
+-JNIEXPORT void JNICALL
+-Java_net_kdt_pojavlaunch_Tools_00024SDL_initializeControllerSubsystems(JNIEnv *env, jclass clazz){
+-    // Please ensure that you have already dlopen'ed SDL3 before calling this.
+-    initSubsystem();
+-}
++// QuestCraft: the SDL controller hack was removed, SDL is not shipped with the VR launcher.

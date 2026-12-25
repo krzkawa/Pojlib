@@ -55,9 +55,9 @@ public class FabricMeta {
 
             if(latestVer.major < newVer.major) {
                 latest = version;
-            } else if(latestVer.major == newVer.major && latestVer.minor < newVer.major) {
+            } else if(latestVer.major == newVer.major && latestVer.minor < newVer.minor) {
                 latest = version;
-            } else if(latestVer.major == newVer.major && latestVer.minor == newVer.major && latestVer.patch < newVer.patch) {
+            } else if(latestVer.major == newVer.major && latestVer.minor == newVer.minor && latestVer.patch < newVer.patch) {
                 latest = version;
             }
         }

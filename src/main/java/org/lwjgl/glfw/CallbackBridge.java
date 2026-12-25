@@ -168,6 +168,24 @@ public class CallbackBridge {
         isGrabbing = grabbing;
     }
 
+    // Called from JRE side when a mod reads a gamepad through GLFW. QuestCraft turns gamepads into
+    // keyboard and mouse input instead, so the state that the mod reads stays empty.
+    @SuppressWarnings("unused")
+    private static void onDirectInputEnable() {}
+
+    // Called from JRE side. The game's window is virtual, so it isn't scaled.
+    @SuppressWarnings("unused")
+    private static float getAndroidDPI() {
+        return 1f;
+    }
+
+    // Called from JRE side to use the launcher's SDL integration, which QuestCraft doesn't have
+    @SuppressWarnings("unused")
+    private static boolean notifyLauncher(int type, int[] action) {
+        return false;
+    }
+
+    // Called from the engine when the game exits
     public static void restartUnitySession(Activity activity) {
         UnityPlayerActivity unity = (UnityPlayerActivity) activity;
         unity.reinitUnity();

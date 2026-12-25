@@ -19,10 +19,10 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
 import java.util.function.Consumer;
 
 import pojlib.account.MinecraftAccount;
+import pojlib.engine.GameInstaller;
 import pojlib.install.FabricMeta;
 import pojlib.install.Installer;
 import pojlib.install.MinecraftMeta;
@@ -154,11 +154,16 @@ public class InstanceHandler {
                 modLoaderVersionInfo = QuiltMeta.getVersionInfo(quiltVersion, minecraftVersion);
                 break;
             }
-            case "Forge":
-            case "NeoForge": {
-                break;
-            }
+            default:
+                // Forge and NeoForge need their installer to be run, which the launcher can't do yet
+                throw new UnsupportedOperationException("The mod loader " + modLoader + " is not supported yet");
         }
+
+        if (modLoaderVersionInfo == null || modLoaderVersionInfo.libraries == null) {
+            throw new IllegalArgumentException(modLoader + " is not available for Minecraft " + minecraftVersion);
+        }
+        MinecraftMeta.cacheVersionInfo(modLoaderVersionInfo);
+        instance.loaderProfile = modLoaderVersionInfo.id;
 
         VersionInfo minecraftVersionInfo = MinecraftMeta.getVersionInfo(minecraftVersion);
         instance.versionType = minecraftVersionInfo.type;
@@ -178,20 +183,11 @@ public class InstanceHandler {
         CompletableFuture.supplyAsync(() ->
         {
             try {
-                CompletableFuture<String> clientClasspath = Installer.installClient(minecraftVersionInfo, gameDir);
-                CompletableFuture<String> minecraftClasspath = Installer.installLibraries(minecraftVersionInfo, gameDir);
-                CompletableFuture<String> modLoaderClasspath = Installer.installLibraries(finalModLoaderVersionInfo, gameDir);
-                CompletableFuture<String> assetsFuture = Installer.installAssets(minecraftVersionInfo, gameDir);
-                String lwjgl = UnityPlayerActivity.installLWJGL(activity);
-
-                CompletableFuture<Void> installFuture = CompletableFuture.allOf(clientClasspath, minecraftClasspath, modLoaderClasspath, assetsFuture);
-                installFuture.get();
-
-                instance.classpath = clientClasspath.get() + File.pathSeparator + minecraftClasspath.get() + File.pathSeparator + modLoaderClasspath.get() + File.pathSeparator + lwjgl;
-
-                instance.assetsDir = assetsFuture.get();
                 Installer.moveLocalAssets(activity, instance);
+                GameInstaller.install(activity, instance, minecraftVersionInfo, finalModLoaderVersionInfo);
             } catch (IOException | ExecutionException | InterruptedException e) {
+                // The next launch tries again
+                Logger.getInstance().appendToLog("Couldn't install " + instanceName + ": " + e);
                 e.printStackTrace();
             }
             instance.assetIndex = minecraftVersionInfo.assetIndex.id;
@@ -338,7 +334,7 @@ public class InstanceHandler {
             API.currentInstance = instance;
             JREUtils.redirectAndPrintJRELog();
             VLoader.setAndroidInitInfo(activity);
-            JREUtils.launchJavaVM(activity, instance.generateLaunchArgs(account), instance);
+            JREUtils.launchJavaVM(activity, account, instance);
         } catch (Throwable e) {
             e.printStackTrace();
         }

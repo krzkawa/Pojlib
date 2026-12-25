@@ -9,6 +9,7 @@ import com.google.gson.JsonObject;
 import org.apache.commons.io.FileUtils;
 
 import pojlib.APIHandler;
+import pojlib.engine.ResolvedLibrary;
 import pojlib.util.download.DownloadManager;
 import pojlib.util.download.DownloadUtils;
 import pojlib.util.json.MinecraftInstances;
@@ -16,12 +17,10 @@ import pojlib.util.*;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
-import java.util.StringJoiner;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -29,29 +28,6 @@ import java.util.concurrent.TimeUnit;
 //This class reads data from a game version json and downloads its contents.
 //This works for the base game as well as mod loaders
 public class Installer {
-
-    public static void installJVM(Activity activity, boolean force) {
-        Logger.getInstance().appendToLog("Checking JRE");
-        File jre = new File(activity.getFilesDir(), "runtimes/JRE");
-        String jreURL = "https://github.com/QuestCraftPlusPlus/android-openjdk-build-multiarch/releases/latest/download/JRE.zip";
-
-        try {
-            if (!jre.exists() || force) {
-                Logger.getInstance().appendToLog("Installing JRE");
-                File jreZip = new File(activity.getFilesDir() + "/runtimes/JRE.zip");
-                DownloadUtils.downloadFile(jreURL, jreZip);
-                DownloadManager.reset();
-                FileUtil.unzipArchive(jreZip.getPath(), activity.getFilesDir() + "/runtimes/JRE");
-                Files.copy(Paths.get(activity.getApplicationInfo().nativeLibraryDir + "/libawt_xawt.so"), Paths.get(activity.getFilesDir() + "/runtimes/JRE/lib/libawt_xawt.so"));
-                jreZip.delete();
-            }
-
-            Logger.getInstance().appendToLog("JRE installed");
-        } catch (IOException e) {
-            Logger.getInstance().appendToLog("Failed to install JRE: " + e.getMessage());
-            e.printStackTrace();
-        }
-    }
 
     // Will only download client if it is missing, however it will overwrite if sha1 does not match the downloaded client
     // Returns client classpath
@@ -68,7 +44,7 @@ public class Installer {
 
                     if (!clientFile.exists()) {
                         DownloadUtils.downloadFile(minecraftVersionInfo.downloads.client.url, clientFile);
-                    } else if (DownloadUtils.compareSHA1(clientFile, minecraftVersionInfo.downloads.client.sha1)) {
+                    } else if (!DownloadUtils.compareSHA1(clientFile, minecraftVersionInfo.downloads.client.sha1)) {
                         clientFile.delete();
                         DownloadUtils.downloadFile(minecraftVersionInfo.downloads.client.url, clientFile);
                     }
@@ -88,59 +64,37 @@ public class Installer {
     }
 
     // Will only download library if it is missing, however it will overwrite if sha1 does not match the downloaded library
-    // Returns the classpath of the downloaded libraries
-    public static CompletableFuture<String> installLibraries(VersionInfo versionInfo, String gameDir) throws IOException {
+    // Returns the paths of the downloaded libraries
+    public static CompletableFuture<List<String>> installLibraries(List<ResolvedLibrary> libraries, String gameDir) {
         return CompletableFuture.supplyAsync(() -> {
-            Logger.getInstance().appendToLog("Checking Libraries for: " + versionInfo.id);
-            StringJoiner classpath = new StringJoiner(File.pathSeparator);
+            Logger.getInstance().appendToLog("Checking " + libraries.size() + " libraries");
+            List<String> classpath = new ArrayList<>();
 
-            for (VersionInfo.Library library : versionInfo.libraries) {
-                if (library.name.contains("lwjgl") || (library.name.contains("org.ow2.asm")) & !versionInfo.id.contains("fabric")) {
-                    continue;
-                }
+            for (ResolvedLibrary library : libraries) {
+                File libraryFile = new File(gameDir + "/libraries/", library.path);
                 for (int i = 0; i < 5; i++) {
                     if (i == 4)
                         throw new RuntimeException(String.format("Library download of %s failed after 5 retries", library.name));
 
-                    File libraryFile;
-                    String sha1;
-
-                    //Null means mod lib, otherwise vanilla lib
                     try {
-                        if (library.downloads == null) {
-                            String path = parseLibraryNameToPath(library.name);
-                            libraryFile = new File(gameDir + "/libraries/", path);
-                            sha1 = APIHandler.getRaw(library.url + path + ".sha1");
-                            if (!libraryFile.exists()) {
-                                Logger.getInstance().appendToLog("Downloading: " + library.name);
-                                DownloadUtils.downloadFile(library.url + path, libraryFile);
-                            }
-                        } else {
-                            VersionInfo.Library.Artifact artifact = library.downloads.artifact;
-                            libraryFile = new File(gameDir + "/libraries/", artifact.path);
-                            sha1 = artifact.sha1;
-                            if (!libraryFile.exists()) {
-                                Logger.getInstance().appendToLog("Downloading: " + library.name);
-                                DownloadUtils.downloadFile(artifact.url, libraryFile, artifact.size);
-                            }
+                        String sha1 = library.sha1 != null ? library.sha1 : APIHandler.getRaw(library.url + ".sha1");
+                        if (!libraryFile.exists()) {
+                            Logger.getInstance().appendToLog("Downloading: " + library.name);
+                            DownloadUtils.downloadFile(library.url, libraryFile, library.size > 0 ? library.size : -1);
                         }
                         if (DownloadUtils.compareSHA1(libraryFile, sha1)) {
                             classpath.add(libraryFile.getAbsolutePath());
                             break;
                         }
+                        libraryFile.delete();
                     } catch (IOException e) {
                         e.printStackTrace();
                     }
                 }
             }
 
-            // Add our GLFW
-            classpath.add(Constants.USER_HOME + "/lwjgl3/lwjgl-glfw-classes.jar");
-            // DNS SRV Resolver fix
-            classpath.add(Constants.USER_HOME + "/hacks/ResConfHack.jar");
-
             Logger.getInstance().appendToLog("Libraries installed");
-            return classpath.toString();
+            return classpath;
         });
     }
 
@@ -238,14 +192,4 @@ public class Installer {
         }
     }
 
-
-    //Used for mod libraries, vanilla is handled a different (tbh better) way
-    private static String parseLibraryNameToPath(String libraryName) {
-        String[] parts = libraryName.split(":");
-        String location = parts[0].replace(".", "/");
-        String name = parts[1];
-        String version = parts[2];
-
-        return String.format("%s/%s/%s/%s", location, name, version, name + "-" + version + ".jar");
-    }
 }

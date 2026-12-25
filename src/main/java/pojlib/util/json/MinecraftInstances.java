@@ -79,21 +79,26 @@ public class MinecraftInstances {
         public ProjectInfo[] extProjects;
         public boolean defaultMods;
 
-        public List<String> generateLaunchArgs(MinecraftAccount account) {
-            String[] mcArgs = {"--username", account.username, "--version", versionName, "--gameDir", gameDir,
-                    "--assetsDir", assetsDir, "--assetIndex", assetIndex, "--uuid", account.uuid.replace("-", ""),
-                    "--accessToken", account.accessToken, "--userType", account.userType, "--versionType", "release"};
+        // Launch info for the engine, see GameInstaller. Instances of older versions don't have it yet.
+        public int engineVersion;
+        public int javaVersion;
+        public String lwjglVersion;
+        /** The id of the mod loader's version json */
+        public String loaderProfile;
+        /** The JVM arguments that the version jsons ask for */
+        public String[] jvmArguments;
 
-            List<String> allArgs = new ArrayList<>();
-            allArgs.add("-cp");
-            allArgs.add(classpath);
-            allArgs.add(mainClass);
-            allArgs.addAll(Arrays.asList(mcArgs));
+        /** The arguments for the game itself, after the main class */
+        public List<String> generateGameArgs(MinecraftAccount account) {
+            List<String> args = new ArrayList<>(Arrays.asList(
+                    "--username", account.username, "--version", versionName, "--gameDir", gameDir,
+                    "--assetsDir", assetsDir, "--assetIndex", assetIndex, "--uuid", account.uuid.replace("-", ""),
+                    "--accessToken", account.accessToken, "--userType", account.userType, "--versionType", "release"));
             if (account.isDemoMode) {
-                allArgs.add("--demo");
+                args.add("--demo");
             }
 
-            return allArgs;
+            return args;
         }
 
         public ProjectInfo[] toArray() {

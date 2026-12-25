@@ -1,9 +1,11 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.library") version("7.4.2")
 }
 
 android {
-    ndkVersion = "26.1.10909125"
+    ndkVersion = "27.3.13750724"
     compileSdkVersion = "android-34"
     defaultConfig {
         minSdk 29
@@ -28,6 +30,80 @@ android {
     }
 
     buildToolsVersion = "30.0.3"
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+
+    sourceSets {
+        main {
+            assets.srcDir("$buildDir/generated/engine/assets")
+            jniLibs.srcDir("$buildDir/generated/engine/jniLibs")
+        }
+    }
+}
+
+// Downloads the binaries of the engine from Amethyst's repository. engine.lock has the hashes, so
+// a build never uses anything else than what was tested.
+def engineDownloads = new File(gradle.gradleUserHomeDir, "caches/questcraft-engine/$amethystCommit")
+
+def downloadEngine = tasks.register("downloadEngine") {
+    inputs.file("engine.lock")
+    outputs.dir(engineDownloads)
+
+    doLast {
+        file("engine.lock").eachLine { line ->
+            if (line.isEmpty() || line.startsWith("#")) return
+            def (sha256, path) = line.split(" ", 2)
+            def target = new File(engineDownloads, path)
+            def hash = { MessageDigest.getInstance("SHA-256").digest(target.bytes).encodeHex().toString() }
+            if (target.isFile() && hash() == sha256) return
+
+            target.parentFile.mkdirs()
+            new URL("https://raw.githubusercontent.com/AngelAuraMC/Amethyst-Android/$amethystCommit/$path").withInputStream { input ->
+                target.withOutputStream { it << input }
+            }
+            if (hash() != sha256) {
+                target.delete()
+                throw new GradleException("$path doesn't have the hash in engine.lock")
+            }
+        }
+    }
+}
+
+def unpackEngine = tasks.register("unpackEngine", Sync) {
+    dependsOn(downloadEngine)
+    into("$buildDir/generated/engine")
+    includeEmptyDirs = false
+
+    def amethyst = "$engineDownloads/app_pojavlauncher"
+    from("$amethyst/src/main/assets") {
+        into("assets")
+        // The app compares this with what it unpacked before
+        filesMatching("**/version") {
+            filter { "$it $amethystCommit" }
+        }
+    }
+    ["3.3.3", "3.4.1"].each { version ->
+        from({ zipTree("$amethyst/libs/lwjgl-$version-natives-release.aar") }) {
+            include("assets/components/*/arm64-v8a/**")
+        }
+    }
+    ["MobileGlues-release", "openal-soft-release", "spirv-cross-natives"].each { library ->
+        from({ zipTree("$amethyst/libs/${library}.aar") }) {
+            include("jni/arm64-v8a/*.so")
+            // The NDK that builds this project has its own
+            exclude("**/libc++_shared.so")
+            eachFile { it.path = it.path.replaceFirst("jni/", "jniLibs/") }
+        }
+    }
+    from(project(":jre_bridge").tasks.named("jar")) {
+        into("assets/components/bridge")
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn(unpackEngine)
 }
 
 build {
@@ -48,9 +124,13 @@ dependencies {
     implementation("org.json:json:20220924")
     implementation("commons-io:commons-io:2.13.0")
     implementation("commons-codec:commons-codec:1.15")
+    implementation("org.apache.commons:commons-compress:1.24.0")
+    implementation("org.tukaani:xz:1.9")
     implementation("androidx.annotation:annotation:1.7.1")
     implementation("androidx.core:core:1.13.1")
     implementation("com.microsoft.azure:msal4j:1.17.2")
     implementation("com.github.Mathias-Boulay:android_gamepad_remapper:2.0.3")
     implementation("blank:unity-classes")
+
+    testImplementation("junit:junit:4.13.2")
 }

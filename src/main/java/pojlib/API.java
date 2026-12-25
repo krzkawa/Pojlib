@@ -200,23 +200,23 @@ public class API {
      */
     public static boolean prelaunch(Activity activity, MinecraftInstances instances, MinecraftInstances.Instance instance) {
         gameReady = false;
-        if (hasConnection(activity)) {
+        boolean online = hasConnection(activity);
+        if (online) {
             instance.updateMods(instances);
-            try {
-                if(!JREUtils.prelaunchCheck(activity, instance)) {
-                    Logger.getInstance().appendToLog("JVM is not properly installed despite retry!");
-                    return false;
-                }
-            } catch (Throwable e) {
-                Logger.getInstance().appendToLog("WARN! Instance launch failed!" + e);
-                return false;
-            }
         } else {
             Logger.getInstance().appendToLog("Skipping most prelaunch checks due to no WiFi connection.");
-            if(!JREUtils.initJavaRuntime()) {
-                Logger.getInstance().appendToLog("JVM is not properly installed! Please connect to WiFi to install it!");
+        }
+
+        try {
+            if (!JREUtils.prelaunchCheck(activity, instance, online)) {
+                Logger.getInstance().appendToLog("JVM is not properly installed! " + (online ? "Reinstalling it didn't help." : "Please connect to WiFi to install it!"));
                 return false;
             }
+            // Keep the launch info that the check may have updated
+            GsonUtils.objectToJsonFile(Constants.USER_HOME + "/instances.json", instances);
+        } catch (Throwable e) {
+            Logger.getInstance().appendToLog("WARN! Instance launch failed! " + e);
+            return false;
         }
         DownloadManager.reset();
 

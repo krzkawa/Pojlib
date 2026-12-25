@@ -16,33 +16,22 @@ import java.util.Objects;
 import javax.annotation.Nullable;
 
 public class DownloadUtils {
+    private static final int MAX_ATTEMPTS = 3;
+
     private static void download(URL url, OutputStream os, long size) throws IOException {
-        final int MAX_RETRIES = 3;
-        int attempts = 0;
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setRequestProperty("User-Agent", "QuestCraft");
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(30000);
+        conn.setDoInput(true);
+        conn.connect();
 
-        while (true) {
-            try {
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestProperty("User-Agent", "QuestCraft");
-                conn.setConnectTimeout(10000);
-                conn.setDoInput(true);
-                conn.connect();
+        int code = conn.getResponseCode();
+        if (code != HttpURLConnection.HTTP_OK) throw new IOException("The server answered with " + code);
+        if (size == -1) size = conn.getContentLengthLong();
 
-                if (conn.getResponseCode() == HttpURLConnection.HTTP_OK) {
-                    if(size == -1) {
-                        size = conn.getContentLengthLong();
-                    }
-
-                    try (InputStream is = new StreamDL(conn.getInputStream(), size)) {
-                        IOUtils.copy(is, os);
-                    }
-                    return;
-                }
-            } catch (IOException e) {
-                if (++attempts >= MAX_RETRIES || e instanceof SSLException) {
-                    throw new IOException("Unable to download from " + url, e);
-                }
-            }
+        try (InputStream is = new StreamDL(conn.getInputStream(), size)) {
+            IOUtils.copy(is, os);
         }
     }
 
@@ -52,20 +41,22 @@ public class DownloadUtils {
 
     public static void downloadFile(String url, File out, long size) throws IOException {
         Objects.requireNonNull(out.getParentFile()).mkdirs();
-        File tempOut = File.createTempFile(out.getName(), ".part", out.getParentFile());
-        try {
-            try (OutputStream bos2 = new BufferedOutputStream(Files.newOutputStream(tempOut.toPath()))) {
-                download(new URL(url), bos2, size);
-                tempOut.renameTo(out);
-                bos2.close();
-                if (tempOut.exists()) tempOut.delete();
-            } catch (IOException th2) {
-                if (tempOut.exists()) tempOut.delete();
-                throw th2;
+        for (int attempt = 1; ; attempt++) {
+            // Each attempt starts with an empty file
+            File tempOut = File.createTempFile(out.getName(), ".part", out.getParentFile());
+            try {
+                try (OutputStream os = new BufferedOutputStream(Files.newOutputStream(tempOut.toPath()))) {
+                    download(new URL(url), os, size);
+                }
+                if (!tempOut.renameTo(out)) throw new IOException("Couldn't create " + out);
+                return;
+            } catch (IOException e) {
+                if (attempt >= MAX_ATTEMPTS || e instanceof SSLException) {
+                    throw new IOException("Unable to download from " + url, e);
+                }
+            } finally {
+                tempOut.delete();
             }
-        } catch (IOException e) {
-            if (tempOut.exists()) tempOut.delete();
-            throw e;
         }
     }
 

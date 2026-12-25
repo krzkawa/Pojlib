@@ -32,12 +32,6 @@ import com.unity3d.player.UnityPlayer;
 
 import org.lwjgl.glfw.CallbackBridge;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.util.Objects;
-
 import fr.spse.gamepad_remapper.RemapperManager;
 import fr.spse.gamepad_remapper.RemapperView;
 import pojlib.input.AWTInputBridge;
@@ -47,10 +41,6 @@ import pojlib.input.LwjglGlfwKeycode;
 import pojlib.input.gamepad.DefaultDataProvider;
 import pojlib.input.gamepad.Gamepad;
 import pojlib.util.Constants;
-import pojlib.util.FileUtil;
-import pojlib.util.Logger;
-import pojlib.util.download.DownloadManager;
-import pojlib.util.download.DownloadUtils;
 
 public class UnityPlayerActivity extends ActivityGroup implements IUnityPlayerLifecycleEvents, GrabListener
 {
@@ -118,24 +108,6 @@ public class UnityPlayerActivity extends ActivityGroup implements IUnityPlayerLi
                 .remapDpad(true));
 
         CallbackBridge.nativeSetUseInputStackQueue(true);
-    }
-
-    public static String installLWJGL(Activity activity) throws IOException {
-        Logger.getInstance().appendToLog("Checking LWJGL");
-        File lwjgl = new File(Constants.USER_HOME + "/lwjgl3/lwjgl-glfw-classes.jar");
-        byte[] lwjglAsset = FileUtil.loadFromAssetToByte(activity, "lwjgl/lwjgl-glfw-classes.jar");
-
-        if (!lwjgl.exists()) {
-            Objects.requireNonNull(lwjgl.getParentFile()).mkdirs();
-            FileUtil.write(lwjgl.getAbsolutePath(), lwjglAsset);
-        } else if (!FileUtil.matchingAssetFile(lwjgl, lwjglAsset)) {
-            lwjgl.delete();
-            Objects.requireNonNull(lwjgl.getParentFile()).mkdirs();
-            FileUtil.write(lwjgl.getAbsolutePath(), lwjglAsset);
-        }
-
-        Logger.getInstance().appendToLog("LWJGL installed");
-        return lwjgl.getAbsolutePath();
     }
 
     public void reinitUnity() {

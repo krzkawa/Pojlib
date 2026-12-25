@@ -1,16 +1,23 @@
 package pojlib.install;
 
+import com.google.gson.JsonElement;
 import com.google.gson.annotations.SerializedName;
+
+import java.util.Map;
 
 public class VersionInfo {
     @SerializedName("id")
     public String id;
+    @SerializedName("inheritsFrom")
+    public String inheritsFrom;
     @SerializedName("type")
     public String type;
     @SerializedName("assetIndex")
     public AssetIndex assetIndex;
     @SerializedName("downloads")
     public Downloads downloads;
+    @SerializedName("javaVersion")
+    public JavaVersion javaVersion;
     @SerializedName("libraries")
     public Library[] libraries;
     @SerializedName("mainClass")
@@ -23,10 +30,19 @@ public class VersionInfo {
     public static class AssetIndex {
         @SerializedName("id")
         public String id;
+        @SerializedName("sha1")
+        public String sha1;
         @SerializedName("totalSize")
         public int totalSize;
         @SerializedName("url")
         public String url;
+    }
+
+    public static class JavaVersion {
+        @SerializedName("component")
+        public String component;
+        @SerializedName("majorVersion")
+        public int majorVersion;
     }
 
     public static class Downloads {
@@ -41,33 +57,27 @@ public class VersionInfo {
         }
     }
 
+    /** Each argument is either a string, or an object with a "rules" array and a "value" */
     public static class Arguments {
         @SerializedName("game")
-        public Object[] game;
+        public JsonElement[] game;
         @SerializedName("jvm")
-        public Object[] jvm;
+        public JsonElement[] jvm;
+    }
 
-        public static class ArgValue {
-            @SerializedName("rules")
-            public ArgRules[] rules;
-            @SerializedName("value")
-            public String value;
+    public static class Rule {
+        @SerializedName("action")
+        public String action;
+        @SerializedName("features")
+        public Map<String, Boolean> features;
+        @SerializedName("os")
+        public Os os;
 
-            public static class ArgRules {
-                @SerializedName("action")
-                public String action;
-                @SerializedName("features")
-                public String features;
-                @SerializedName("os")
-                public ArgOS os;
-
-                public static class ArgOS {
-                    @SerializedName("name")
-                    public String name;
-                    @SerializedName("version")
-                    public String version;
-                }
-            }
+        public static class Os {
+            @SerializedName("name")
+            public String name;
+            @SerializedName("arch")
+            public String arch;
         }
     }
 
@@ -78,6 +88,10 @@ public class VersionInfo {
         public String name;
         @SerializedName("url")
         public String url;
+        @SerializedName("sha1")
+        public String sha1;
+        @SerializedName("rules")
+        public Rule[] rules;
 
         public static class Downloads {
             @SerializedName("artifact")

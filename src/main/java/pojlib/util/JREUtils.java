@@ -14,89 +14,62 @@ import android.util.Log;
 
 import com.oracle.dalvik.VMLauncher;
 
+import org.apache.commons.io.FileUtils;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.net.InetAddress;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
 import pojlib.API;
-
-import pojlib.UnityPlayerActivity;
-import pojlib.install.Installer;
-import pojlib.install.MinecraftMeta;
+import pojlib.account.MinecraftAccount;
+import pojlib.engine.GameInstaller;
+import pojlib.engine.JavaRuntime;
+import pojlib.engine.LaunchCommand;
+import pojlib.engine.LwjglComponent;
+import pojlib.engine.RuntimeInstaller;
 import pojlib.util.json.MinecraftInstances;
 
 public class JREUtils {
     private JREUtils() {}
 
+    private static final String GRAPHICS_LIBRARY = "libmobileglues.so";
     public static String LD_LIBRARY_PATH;
-    public static String jvmLibraryPath;
-    private static String sNativeLibDir;
-    private static String runtimeDir;
+    private static File runtimeHome;
 
-    public static String findInLdLibPath(String libName) {
-        if(Os.getenv("LD_LIBRARY_PATH")==null) {
-            try {
-                if (LD_LIBRARY_PATH != null) {
-                    Os.setenv("LD_LIBRARY_PATH", LD_LIBRARY_PATH, true);
-                }
-            }catch (ErrnoException e) {
-                e.printStackTrace();
-            }
-            return libName;
-        }
-        for (String libPath : Os.getenv("LD_LIBRARY_PATH").split(":")) {
-            File f = new File(libPath, libName);
-            if (f.exists() && f.isFile()) {
-                return f.getAbsolutePath();
+    /** @return true if the runtime works. False means that it has to be installed again. */
+    private static boolean initJavaRuntime() {
+        // In the order they depend on each other
+        for (String library : new String[]{"libjli.so", "server/libjvm.so", "libverify.so", "libjava.so", "libnet.so", "libnio.so"}) {
+            File file = new File(runtimeHome, "lib/" + library);
+            if (!dlopen(file.getAbsolutePath())) {
+                Logger.getInstance().appendToLog("ERROR! Could not load " + file);
+                return false;
             }
         }
-        return libName;
-    }
 
-    public static boolean initJavaRuntime() {
-        dlopen(findInLdLibPath("server/libjvm.so"));
-        dlopen(findInLdLibPath("libverify.so"));
-        dlopen(findInLdLibPath("libjava.so"));
-        dlopen(findInLdLibPath("libnet.so"));
-        dlopen(findInLdLibPath("libnio.so"));
-        dlopen(findInLdLibPath("libawt.so"));
-        dlopen(findInLdLibPath("libawt_headless.so"));
-        dlopen(findInLdLibPath("libfreetype.so"));
-        dlopen(findInLdLibPath("libfontmanager.so"));
-        dlopen(findInLdLibPath("libjli.so"));
-
-        String dlerr = dlerror();
-        if(dlerr.contains(runtimeDir)) {
-            Logger.getInstance().appendToLog("ERROR! Could not dlopen libraries! " + dlerr);
-            return false;
+        // The game starts without these
+        for (String library : new String[]{"libawt.so", "libawt_headless.so", "libfreetype.so", "libfontmanager.so"}) {
+            if (!dlopen(new File(runtimeHome, "lib/" + library).getAbsolutePath())) {
+                Logger.getInstance().appendToLog("WARN! Could not load " + library);
+            }
         }
-
         return true;
     }
 
-    public static boolean initializeExtraNatives(MinecraftInstances.Instance instance) {
-        if(instance.extraNatives == null) {
-            return false;
-        }
+    private static void initializeExtraNatives(MinecraftInstances.Instance instance) {
+        if (instance.extraNatives == null) return;
 
-        for(String nativeLib : instance.extraNatives.split(File.pathSeparator)) {
-            dlopen(nativeLib);
+        for (String nativeLib : instance.extraNatives.split(File.pathSeparator)) {
+            if (!nativeLib.isEmpty() && !dlopen(nativeLib)) {
+                Logger.getInstance().appendToLog("Could not load " + nativeLib + ". This can be safely ignored in most cases.");
+            }
         }
-
-        String dlerr = dlerror();
-        if(dlerr.contains(runtimeDir)) {
-            Logger.getInstance().appendToLog("ERROR! Could not dlopen extra natives! " + dlerr);
-            return false;
-        }
-
-        return true;
     }
 
     public static void redirectAndPrintJRELog() {
@@ -141,115 +114,105 @@ public class JREUtils {
         Log.i("jrelog-logcat","Logcat thread started");
     }
 
-    public static void relocateLibPath(final Context ctx, MinecraftInstances.Instance instance) {
-        sNativeLibDir = ctx.getApplicationInfo().nativeLibraryDir;
-
-        LD_LIBRARY_PATH = ctx.getFilesDir() + "/runtimes/JRE/bin:" + ctx.getFilesDir() + "/runtimes/JRE/lib:" +
+    private static void relocateLibPath(Context ctx, MinecraftInstances.Instance instance) {
+        LD_LIBRARY_PATH = runtimeHome + "/lib/server:" + runtimeHome + "/lib:" +
                 "/system/lib64:/vendor/lib64:/vendor/lib64/hw:" + ctx.getDataDir().toPath().resolve(instance.instanceName) + ":" +
-                sNativeLibDir;
+                ctx.getApplicationInfo().nativeLibraryDir;
     }
 
-    public static void setJavaEnvironment(Activity activity, MinecraftInstances.Instance instance) throws Throwable {
+    private static void setJavaEnvironment(Activity activity, MinecraftInstances.Instance instance) throws IOException, ErrnoException {
+        String nativeLibraryDir = activity.getApplicationInfo().nativeLibraryDir;
+        File mobileGluesDir = new File(activity.getFilesDir(), "mg");
+        mobileGluesDir.mkdirs();
+
         Map<String, String> envMap = new ArrayMap<>();
-        envMap.put("POJLIB_NATIVEDIR", activity.getApplicationInfo().nativeLibraryDir);
-        envMap.put("JAVA_HOME", activity.getFilesDir() + "/runtimes/JRE");
+        envMap.put("POJLIB_NATIVEDIR", nativeLibraryDir);
+        envMap.put("JAVA_HOME", runtimeHome.getAbsolutePath());
         envMap.put("HOME", instance.gameDir);
-        //envMap.put("APP_HOME", Constants.USER_HOME);
         envMap.put("TMPDIR", activity.getCacheDir().getAbsolutePath());
         envMap.put("VR_MODEL", API.model);
         envMap.put("POJLIB_RENDERER", "MobileGLUES");
-        envMap.put("MG_DIR_PATH", activity.getFilesDir() + "/mg");
+        envMap.put("MG_DIR_PATH", mobileGluesDir.getAbsolutePath());
 
         envMap.put("LD_LIBRARY_PATH", LD_LIBRARY_PATH);
-        envMap.put("PATH", activity.getFilesDir() + "/runtimes/JRE/bin:" + Os.getenv("PATH"));
+        envMap.put("PATH", runtimeHome + "/bin:" + Os.getenv("PATH"));
 
-        File mg = new File(activity.getFilesDir() + "/mg");
-        mg.mkdirs();
+        // Read by Amethyst's engine
+        envMap.put("POJAV_NATIVEDIR", nativeLibraryDir);
+        envMap.put("AMETHYST_RENDERER", "opengles_mobileglues");
+        envMap.put("POJAVEXEC_EGL", GRAPHICS_LIBRARY);
+        envMap.put("LIBGL_ES", "3");
+        envMap.put("FORCE_VSYNC", "false");
 
         File customEnvFile = new File(Constants.USER_HOME, "custom_env.txt");
         if (customEnvFile.exists() && customEnvFile.isFile()) {
-            BufferedReader reader = new BufferedReader(new FileReader(customEnvFile));
-            String line;
-            while ((line = reader.readLine()) != null) {
-                // Not use split() as only split first one
-                int index = line.indexOf("=");
-                envMap.put(line.substring(0, index), line.substring(index + 1));
+            try (BufferedReader reader = new BufferedReader(new FileReader(customEnvFile))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    // Not use split() as only split first one
+                    int index = line.indexOf("=");
+                    if (index < 1) continue;
+                    envMap.put(line.substring(0, index), line.substring(index + 1));
+                }
             }
-            reader.close();
         }
-        envMap.put("LIBGL_ES", "2");
         for (Map.Entry<String, String> env : envMap.entrySet()) {
             Logger.getInstance().appendToLog("Added custom env: " + env.getKey() + "=" + env.getValue());
             Os.setenv(env.getKey(), env.getValue(), true);
         }
 
-        File serverFile = new File(activity.getFilesDir() + "/runtimes/JRE/lib/server/libjvm.so");
-        jvmLibraryPath = activity.getFilesDir() + "/runtimes/JRE/lib/" + (serverFile.exists() ? "server" : "client");
-        Log.d("DynamicLoader","Base LD_LIBRARY_PATH: "+LD_LIBRARY_PATH);
-        Log.d("DynamicLoader","Internal LD_LIBRARY_PATH: "+jvmLibraryPath+":"+LD_LIBRARY_PATH);
-        setLdLibraryPath(jvmLibraryPath+":"+LD_LIBRARY_PATH);
+        net.kdt.pojavlaunch.utils.JREUtils.setLdLibraryPath(LD_LIBRARY_PATH);
     }
 
-    // Called before game launch to ensure all files are present and correct
-    public static boolean prelaunchCheck(Activity activity, MinecraftInstances.Instance instance) throws Throwable {
-        runtimeDir = activity.getFilesDir() + "/runtimes/JRE";
-        JREUtils.relocateLibPath(activity, instance);
+    /**
+     * Called before game launch to ensure all files are present and correct
+     *
+     * @param online Whether missing files can be downloaded
+     * @return false if there is no working Java runtime
+     */
+    public static boolean prelaunchCheck(Activity activity, MinecraftInstances.Instance instance, boolean online) throws Exception {
+        if (online) GameInstaller.install(activity, instance);
+        else GameInstaller.prepareOffline(activity, instance);
+
+        JavaRuntime runtime = JavaRuntime.select(instance.javaVersion);
+        File nativeLibraryDir = new File(activity.getApplicationInfo().nativeLibraryDir);
+        runtimeHome = runtime.home(activity.getFilesDir());
+        relocateLibPath(activity, instance);
         setJavaEnvironment(activity, instance);
 
-        UnityPlayerActivity.installLWJGL(activity);
-        Installer.installClient(MinecraftMeta.getVersionInfo(instance.versionName), Constants.USER_HOME).get();
-        Installer.installLibraries(MinecraftMeta.getVersionInfo(instance.versionName), Constants.USER_HOME).get();
-        Installer.installAssets(MinecraftMeta.getVersionInfo(instance.versionName), Constants.USER_HOME).get();
-
-        Installer.installJVM(activity, false);
-        if(!initJavaRuntime()) {
-            Installer.installJVM(activity, true);
-            return initJavaRuntime();
+        if (online) RuntimeInstaller.install(runtime, activity.getFilesDir(), nativeLibraryDir, false);
+        if (!initJavaRuntime()) {
+            if (!online) return false;
+            RuntimeInstaller.install(runtime, activity.getFilesDir(), nativeLibraryDir, true);
+            if (!initJavaRuntime()) return false;
         }
 
+        // The runtime of versions before the engine was replaced takes up about 200 MB
+        FileUtils.deleteQuietly(new File(activity.getFilesDir(), "runtimes/JRE"));
         return true;
     }
 
-    public static int launchJavaVM(final Activity activity, final List<String> JVMArgs, MinecraftInstances.Instance instance) throws Throwable {
-        final String graphicsLib = loadGraphicsLibrary();
-        List<String> userArgs = getJavaArgs(activity, instance);
+    public static int launchJavaVM(Activity activity, MinecraftAccount account, MinecraftInstances.Instance instance) throws IOException {
+        LaunchCommand command = new LaunchCommand();
+        command.privateRoot = activity.getFilesDir();
+        command.cacheDir = activity.getCacheDir();
+        command.nativeLibraryDir = new File(activity.getApplicationInfo().nativeLibraryDir);
+        command.gameDir = new File(instance.gameDir);
+        command.classpath = instance.classpath;
+        command.mainClass = instance.mainClass;
+        command.gameArguments = instance.generateGameArgs(account);
+        if (instance.jvmArguments != null) command.versionArguments = Arrays.asList(instance.jvmArguments);
+        command.runtime = JavaRuntime.select(instance.javaVersion);
+        command.lwjgl = LwjglComponent.byVersion(instance.lwjglVersion);
+        command.graphicsLibrary = GRAPHICS_LIBRARY;
+        command.dnsConfig = prepareDnsConfig(activity);
+        command.androidVersion = Build.VERSION.RELEASE;
+        command.language = System.getProperty("user.language");
+        command.processorCount = Runtime.getRuntime().availableProcessors();
+        setMemory(activity, command);
 
-        //Add automatically generated args
-        if (API.customRAMValue) {
-            Logger.getInstance().appendToLog("Setting JVM memory to " + API.memoryValue + "MB (Custom)");
-            userArgs.add("-Xms" + API.memoryValue + "M");
-            userArgs.add("-Xmx" + API.memoryValue + "M");
-        } else {
-            ActivityManager manager = (ActivityManager) activity.getSystemService(Activity.ACTIVITY_SERVICE);
-            ActivityManager.MemoryInfo ami = new ActivityManager.MemoryInfo();
-            manager.getMemoryInfo(ami);
-            long availMem = (ami.availMem-ami.threshold)/(1024*1024);
-            long allocatedRam = Math.max(availMem, 1536);
-
-            Logger.getInstance().appendToLog("Setting JVM memory to " + allocatedRam + "MB");
-
-            userArgs.add("-Xms" + 1024 + "M");
-            userArgs.add("-Xmx" + allocatedRam + "M");
-        }
-
-        if(!initializeExtraNatives(instance)) {
-            Logger.getInstance().appendToLog("Some libraries did not dlopen properly. This can be safely ignored in most cases.");
-        }
-
-        // Garbage collection
-        userArgs.add("-XX:+UnlockExperimentalVMOptions");
-        userArgs.add("-XX:+UseZGC");
-        userArgs.add("-XX:+ZGenerational");
-        userArgs.add("-XX:-ZProactive");
-        userArgs.add("-XX:+UnlockDiagnosticVMOptions");
-        userArgs.add("-XX:+DisableExplicitGC");
-
-        userArgs.add("-Dorg.lwjgl.opengl.libname=" + graphicsLib);
-        userArgs.add("-Dorg.lwjgl.opengles.libname=" + "/system/lib64/libGLESv3.so");
-        userArgs.add("-Dorg.lwjgl.egl.libname=" + "/system/lib64/libEGL_dri.so");
-
-        userArgs.addAll(JVMArgs);
-        System.out.println(JVMArgs);
+        FileUtils.forceMkdir(command.crashReportDir());
+        initializeExtraNatives(instance);
 
         if (API.currentAcc != null && !API.currentAcc.uuid.isEmpty()) {
             System.out.println("UUID: " + API.currentAcc.uuid);
@@ -258,11 +221,38 @@ public class JREUtils {
         }
 
         chdir(instance.gameDir);
-        userArgs.add(0,"java"); //argv[0] is the program name according to C standard.
-
-        int exitCode = VMLauncher.launchJVM(userArgs.toArray(new String[0]));
+        int exitCode = VMLauncher.launchJVM(command.build().toArray(new String[0]));
         Logger.getInstance().appendToLog("Java Exit code: " + exitCode);
         return exitCode;
+    }
+
+    private static void setMemory(Activity activity, LaunchCommand command) {
+        if (API.customRAMValue) {
+            Logger.getInstance().appendToLog("Setting JVM memory to " + API.memoryValue + "MB (Custom)");
+            command.initialMemoryMB = command.maximumMemoryMB = Long.parseLong(API.memoryValue);
+            return;
+        }
+
+        ActivityManager manager = (ActivityManager) activity.getSystemService(Activity.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo ami = new ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(ami);
+        long availMem = (ami.availMem - ami.threshold) / (1024 * 1024);
+        command.initialMemoryMB = 1024;
+        command.maximumMemoryMB = Math.max(availMem, 1536);
+        Logger.getInstance().appendToLog("Setting JVM memory to " + command.maximumMemoryMB + "MB");
+    }
+
+    private static File prepareDnsConfig(Context ctx) {
+        File resConfFile = new File(Constants.USER_HOME + "/hacks/resolv.conf");
+        try {
+            if (!resConfFile.exists()) {
+                resConfFile.createNewFile();
+            }
+            writeDNS(ctx, resConfFile);
+        } catch (IOException e) {
+            Logger.getInstance().appendToLog("Couldn't write DNS servers! " + e.getMessage());
+        }
+        return resConfFile;
     }
 
     private static void writeDNS(Context ctx, File out) throws IOException {
@@ -291,64 +281,17 @@ public class JREUtils {
         writer.close();
     }
 
-    /**
-     *  Gives an argument list filled with both the user args
-     *  and the auto-generated ones (eg. the window resolution).
-     * @param ctx The application context
-     * @return A list filled with args.
-     */
-    public static List<String> getJavaArgs(Context ctx, MinecraftInstances.Instance instance) {
-        File resConfFile = new File(Constants.USER_HOME + "/hacks/resolv.conf");
-        try {
-            if(!resConfFile.exists()) {
-                resConfFile.createNewFile();
-            }
-            writeDNS(ctx, resConfFile);
-        } catch (IOException e) {
-            Logger.getInstance().appendToLog("Couldn't write DNS servers! " + e.getMessage());
-        }
-        return new ArrayList<>(Arrays.asList(
-                "-Djava.home=" + new File(ctx.getFilesDir(), "runtimes/JRE"),
-                "-Djava.io.tmpdir=" + ctx.getCacheDir().getAbsolutePath(),
-                "-Duser.home=" + instance.gameDir,
-                "-Duser.language=" + System.getProperty("user.language"),
-                "-Dos.name=Linux",
-                "-Dos.version=Android-" + Build.VERSION.RELEASE,
-                "-Dorg.lwjgl.librarypath=" + ctx.getApplicationInfo().nativeLibraryDir,
-                "-Djna.boot.library.path=" + ctx.getApplicationInfo().nativeLibraryDir,
-                "-Djna.nosys=true",
-                "-Djava.library.path=" + ctx.getApplicationInfo().nativeLibraryDir,
-                "-Dglfwstub.windowWidth=" + 1280,
-                "-Dglfwstub.windowHeight=" + 720,
-                "-Dglfwstub.initEgl=false",
-                "-Dlog4j2.formatMsgNoLookups=true", //Log4j RCE mitigation
-                "-Dnet.minecraft.clientmodname=" + "QuestCraft",
-                "-Dext.net.resolvPath=" + resConfFile,
-                "-Dsodium.checks.issue2561=false",
-                "-Dorg.sqlite.lib.path=" + ctx.getApplicationInfo().nativeLibraryDir
-        ));
+    private static int chdir(String path) {
+        return net.kdt.pojavlaunch.utils.JREUtils.chdir(path);
     }
 
-    /**
-     * Open the render library in accordance to the settings.
-     * It will fallback if it fails to load the library.
-     * @return The name of the loaded library
-     */
-    public static String loadGraphicsLibrary(){
-        return "libmobileglues.so";
+    private static boolean dlopen(String libPath) {
+        return net.kdt.pojavlaunch.utils.JREUtils.dlopen(libPath);
     }
 
-    public static native long getEGLContextPtr();
-    public static native long getEGLDisplayPtr();
-    public static native long getEGLConfigPtr();
-    public static native int chdir(String path);
     public static native void logToLogger(final Logger logger);
-    public static native boolean dlopen(String libPath);
-    public static native String dlerror();
-    public static native void setLdLibraryPath(String ldLibraryPath);
 
     static {
-        System.loadLibrary("pojavexec");
         System.loadLibrary("istdio");
     }
 }

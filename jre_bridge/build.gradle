@@ -1,0 +1,17 @@
+plugins {
+    id 'java'
+}
+
+// Runs inside the game's JVM, so it can't use any Android classes. The main module packs the jar
+// into its assets.
+jar {
+    archiveFileName = "questcraft-bridge.jar"
+    manifest {
+        attributes("Premain-Class": "org.questcraft.bridge.LauncherBridge")
+    }
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
