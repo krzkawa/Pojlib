@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "vivecraft_session",
+  "version": "${version}",
+  "name": "Vivecraft session fix",
+  "description": "Pauses the game while the headset is taken off, and puts the menu room around the player",
+  "authors": ["QuestCraft"],
+  "license": "LGPL-3.0-only",
+  "environment": "client",
+  "mixins": ["vivecraft_session.mixins.json"],
+  "depends": {
+    "minecraft": ">=1.19.2 <=1.21.11",
+    "vivecraft": "*"
+  }
+}

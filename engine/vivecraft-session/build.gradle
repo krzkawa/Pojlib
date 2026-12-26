@@ -1,0 +1,36 @@
+plugins {
+    id 'fabric-loom' version '1.14.10'
+}
+
+version = '1.0.0'
+group = 'com.qcxr'
+
+repositories {
+    // The released build of Vivecraft, its source for this Minecraft version isn't public
+    ivy {
+        url = 'https://github.com/QuestCraftPlusPlus/VivecraftMod/releases/download'
+        patternLayout { artifact '[revision]/[module].jar' }
+        metadataSources { artifact() }
+        content { includeModule('questcraft', 'vivecraft') }
+    }
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:1.21.11'
+    mappings loom.officialMojangMappings()
+    modImplementation 'net.fabricmc:fabric-loader:0.18.4'
+    modCompileOnly 'questcraft:vivecraft:6.0.1-1.21.11'
+    // Vivecraft brings it along inside its jar
+    compileOnly 'org.lwjgl:lwjgl-openxr:3.3.3'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand version: project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 17
+}

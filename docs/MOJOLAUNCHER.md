@@ -58,6 +58,12 @@ signatures, so the engine can change without the Unity project noticing.
   and only updates 5 times a second, so the game gets the processor.
 - **A stopped VR session is a pause.** The headset stops the session when it's taken off or its menu pauses the app. The Vivecraft
   for 26.2 and newer pauses the world until the session is ready again, and only closes the game when the session is exiting or lost.
+- **The menu room is around the player.** Vivecraft puts it at the origin of the stage. With a stationary boundary the Quest
+  reports a point that can be meters away and turned around, and recentering doesn't change it. Our Vivecraft for 26.x moves its
+  space to the player when the menu room opens, and when the player recenters the view.
+- **Older versions get both changes from a small mod.** The source of QuestCraft's Vivecraft for 1.21.11 and older isn't
+  public in the state of the released files. `engine/vivecraft-session` is a Fabric mod that changes those files while they
+  load. One build works from 1.19.2 to 1.21.11. Build it with `gradle build` (Gradle 9.3, Java 21).
 - **SDL without a window.** Minecraft 26.3 replaced GLFW with SDL, whose Android driver needs a surface and an activity
   of its own. `engine/sdl/headless.patch` lets SDL's `offscreen` driver use the EGL display that MojoExec set up, and
   start without its Java part. `JvmLauncher` selects that driver with `SDL_VIDEO_DRIVER`, and `LaunchCommand` tells LWJGL where
