@@ -10,17 +10,22 @@ Simple Voice Chat's codecs and the narrator don't load, because their libraries 
 | --- | --- | --- | --- | --- |
 | 1.19.2, 1.19.4, 1.20.1, 1.20.4 | 17 / 3.3.1 or 3.3.2 | Java 21, LWJGL 3.3.3 | released | engine ready, offered |
 | 1.20.6 to 1.21.11 (as in `supportedVersions.json`) | 21 / 3.3.3 | Java 21, LWJGL 3.3.3 | released | engine ready, offered |
-| 26.2 | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | test build from QuestCraft's `OpenXR-26.2` branch | offered for testing. On a Quest 3 a world opens and runs, at mostly 72 of 72 frames per second, and carries on after the headset's menu was open. The controller layout matches 1.21.11, which was only tested with a simulated headset so far. Jumping with both grips (Climbey) isn't bound |
+| 26.2 | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | test build from QuestCraft's `OpenXR-26.2` branch | offered for testing. On a Quest 3 a world opens and runs, at mostly 72 of 72 frames per second, and carries on after the headset's menu was open. The controller layout matches 1.21.11. Jumping with both grips (Climbey) isn't bound |
 | 26.1.2 | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | test build, branch `mojolauncher-26.1` | offered for testing, **not tested on a headset yet**. Tested on a PC like the other 26.x versions |
 | 26.1, 26.1.1 | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | none | engine ready, not offered because of 26.1.2 |
-| 26.3, 26.4, 26.4.1 | 25 / 3.4.3 | nothing | none | not supported. They use SDL instead of GLFW, and the launcher refuses them. |
+| 26.3 | 25 / 3.4.3 | Java 25, LWJGL 3.4.3, SDL | test build, branch `mojolauncher-26.3` | offered for testing, **not tested on a headset yet** |
+| 26.4.1 | 25 / 3.4.3 | Java 25, LWJGL 3.4.3, SDL | test build, branch `mojolauncher-26.4`, from an alpha of Vivecraft | offered for testing, **not tested on a headset yet** |
+| 26.4 | 25 / 3.4.3 | Java 25, LWJGL 3.4.3, SDL | the one for 26.4.1 | works on a PC, not offered because of 26.4.1 |
 
-A version is only added to `supportedVersions.json` when it has a Vivecraft build and was tested on a headset. 26.2 is in the list of
-this branch so that it can be tested. On a PC, the real game ran with this Vivecraft, the default mods and a simulated OpenXR headset.
+A version is only added to `supportedVersions.json` when it has a Vivecraft build and was tested on a headset. 26.1.2, 26.2, 26.3 and 26.4.1 are in the list of
+this branch so that they can be tested. On a PC, the real games ran with these Vivecraft builds and the default mods, on MobileGlues, and on
+a simulated OpenXR headset: opening a world, each button, pausing and resuming the VR session, and quitting. 26.4.1 itself only ran on MobileGlues,
+the simulated headset ran 26.4. LWJGL's OpenXR module inside Vivecraft is 3.4.1, whose debug callback doesn't work with 3.4.3. Vivecraft only uses it when
+its validation is turned on in the source.
 
 The app reads both lists from `Constants.LISTS_URL`. Changes to them reach installed apps without an update.
 LWJGL 3.4.1 no longer has the settings of its OpenVR module, so a Vivecraft for 26.x that still uses OpenVR
-wouldn't start. The OpenXR one isn't affected. From 26.2, Minecraft can also render with Vulkan. That needs a window, so QuestCraft has to stay on OpenGL.
+wouldn't start. The OpenXR one isn't affected. From 26.2, Minecraft can also render with Vulkan. QuestCraft stays on OpenGL.
 
 | Mod loader | Status |
 | --- | --- |
