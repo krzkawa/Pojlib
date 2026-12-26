@@ -68,6 +68,8 @@ public class API {
     public static volatile boolean gameReady = false;
     /** Set by the lobby when its VR session is closed, which the game waits for. There can only be one at a time. */
     public static volatile boolean lobbyClosed = false;
+    /** The folder name of a world to open right after the game has loaded, or null for the title screen. Needs Minecraft 1.20+. */
+    public static String quickPlayWorld;
 
 
     /**

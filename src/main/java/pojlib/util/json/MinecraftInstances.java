@@ -101,6 +101,9 @@ public class MinecraftInstances {
             if (account.isDemoMode) {
                 args.add("--demo");
             }
+            if (API.quickPlayWorld != null) {
+                args.addAll(Arrays.asList("--quickPlaySingleplayer", API.quickPlayWorld));
+            }
 
             return args;
         }
