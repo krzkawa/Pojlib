@@ -1,9 +1,12 @@
 #!/bin/bash
 # Starts versions of the test app on a Quest over adb, without anyone in the headset, and collects what happened.
 #
-#   ./questtest.sh 26.2 26.4.1        (1.21.11 26.1.2 26.2 26.3 26.4.1 by default)
+#   ./questtest.sh 26.2 26.4.1        (26.2 26.4.1 26.3 26.1.2 1.21.11 by default)
+#
+# 1.20.1 and newer open a world. 1.19.2 and 1.19.4 can't be told to do that, so they only go to the title screen.
 #
 # The headset has to be unlocked. The script never unlocks it, uninstalls anything or clears data.
+# If MASK is a command, all logs go through it before they are written.
 # It adds one world, "QuestTest", to each version, and leaves the other worlds alone.
 # It stops when the app is already open, and below 25% battery (MIN_BATTERY). Start it again to go on.
 # The logs can hold account details once someone has signed in, so look at them before you share them.
@@ -16,8 +19,10 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 STAMP=$(date +%H%M%S)
 OUT=$HERE/results-$STAMP
 PLAY_SECONDS=${PLAY_SECONDS:-120}
+MIN_BATTERY=${MIN_BATTERY:-25}
+MASK=${MASK:-cat}
 VERSIONS="$*"
-[ -n "$VERSIONS" ] || VERSIONS="1.21.11 26.1.2 26.2 26.3 26.4.1"
+[ -n "$VERSIONS" ] || VERSIONS="26.2 26.4.1 26.3 26.1.2 1.21.11"
 mkdir -p "$OUT"
 
 say() { echo "$(date +%H:%M:%S) $*" | tee -a "$OUT/summary.txt"; }
@@ -26,6 +31,7 @@ sh_() { $ADB shell "$@" < /dev/null; }
 connected() { [ "$($ADB get-state 2>/dev/null < /dev/null)" = device ]; }
 locked() { sh_ dumpsys window | grep -q "isKeyguardShowing=true"; }
 battery() { sh_ dumpsys battery | grep "^  level:" | tr -dc 0-9; }
+masked() { sh_ cat "$1" 2> /dev/null | $MASK; }
 running() { [ -n "$(sh_ pidof $APP)" ]; }
 
 finish() {
@@ -55,6 +61,7 @@ wait_for() {
         sh_ "grep -qE '$2' $1 2>/dev/null" && return 0
         sleep 5
         waited=$((waited + 5))
+        [ "$(battery)" -lt "$MIN_BATTERY" ] && return 3
         # The app needs a moment to start
         if [ $waited -gt 30 ] && ! running; then return 2; fi
     done
@@ -71,7 +78,7 @@ if locked; then say "LOCKED after waking up. Unlock the headset first."; exit 1;
 
 for V in $VERSIONS; do
     if ! connected; then say "The connection is gone, stopping before $V"; break; fi
-    if [ "$(battery)" -lt "${MIN_BATTERY:-25}" ]; then say "Battery $(battery)%, stopping before $V"; break; fi
+    if [ "$(battery)" -lt "$MIN_BATTERY" ]; then say "Battery $(battery)%, stopping before $V"; break; fi
     D=$OUT/$V
     GAME=$FILES/instances/$V
     mkdir -p "$D"
@@ -88,29 +95,35 @@ for V in $VERSIONS; do
         fi
         sleep 20
         $ADB exec-out screencap -p > "$D/first-start.png" < /dev/null
-        sh_ cat $GAME/logs/latest.log > "$D/first-start-latest.log"
-        sh_ cat $FILES/latestlog.txt > "$D/first-start-launcher.log"
+        masked $GAME/logs/latest.log > "$D/first-start-latest.log"
+        masked $FILES/latestlog.txt > "$D/first-start-launcher.log"
         sh_ am force-stop $APP
         sleep 2
         set_logs_aside "$V-first-start"
     fi
 
-    # The world, and no first-run screen that waits for a click
-    case $V in 1.21.11|26.1.2) W=$V ;; *) W=26 ;; esac
-    if ! sh_ "[ -f $GAME/saves/QuestTest/level.dat ]"; then
+    # The world, and no first-run screen that waits for a click. A newer world would be refused or damaged
+    case $V in
+        26.2|26.3|26.4.1) W=26 ;;
+        *) W=$V ;;
+    esac
+    WORLD=QuestTest
+    [ -f "$HERE/world-$W.tar.gz" ] || WORLD=
+    if [ -n "$WORLD" ] && ! sh_ "[ -f $GAME/saves/QuestTest/level.dat ]"; then
         rm -rf "$HERE/unpacked" && mkdir "$HERE/unpacked"
         tar -xzf "$HERE/world-$W.tar.gz" -C "$HERE/unpacked"
         sh_ "mkdir -p $GAME/saves"
         $ADB push "$HERE/unpacked/QuestTest" "$GAME/saves/" > /dev/null < /dev/null
         sh_ "chmod -R a+rwX $GAME/saves/QuestTest"
     fi
-    sh_ "cd $GAME && if grep -q onboardAccessibility: options.txt; then sed 's/onboardAccessibility:true/onboardAccessibility:false/' options.txt > /data/local/tmp/options.txt; else (cat options.txt; echo; echo onboardAccessibility:false) > /data/local/tmp/options.txt; fi && cat /data/local/tmp/options.txt > options.txt"
+    sh_ "cd $GAME && if grep -q onboardAccessibility:true options.txt; then sed 's/onboardAccessibility:true/onboardAccessibility:false/' options.txt > /data/local/tmp/options.txt && cat /data/local/tmp/options.txt > options.txt; fi"
 
-    BEFORE=$(sh_ "stat -c %Y $GAME/saves/QuestTest/level.dat")
+    BEFORE=$(sh_ "stat -c %Y $GAME/saves/QuestTest/level.dat 2> /dev/null")
     T=$(date +%s)
-    start "$V" QuestTest
-    if wait_for "$GAME/logs/latest.log" "logged in with entity id" 420; then
-        say "$V: in the world after $(($(date +%s) - T)) s"
+    if [ -n "$WORLD" ]; then PLACE="in the world"; READY="logged in with entity id"; else PLACE="on the title screen"; READY="Sound engine started"; fi
+    start "$V" $WORLD
+    if wait_for "$GAME/logs/latest.log" "$READY" 420; then
+        say "$V: $PLACE after $(($(date +%s) - T)) s"
         # Streamed, because the headset's buffer is too small for it
         $ADB logcat -T 1 -s VrApi < /dev/null > "$D/vrapi.log" &
         RECORDER=$!
@@ -132,19 +145,21 @@ for V in $VERSIONS; do
                 sh_ am stack remove "$ROOT" >> "$D/close.txt" 2>&1
                 sleep 15
             fi
-            sh_ cat $GAME/logs/latest.log > "$D/latest.log"
-            AFTER=$(sh_ "stat -c %Y $GAME/saves/QuestTest/level.dat")
+            masked $GAME/logs/latest.log > "$D/latest.log"
+            AFTER=$(sh_ "stat -c %Y $GAME/saves/QuestTest/level.dat 2> /dev/null")
             say "$V: closed (task $TASK), saving finished: $(grep -cE 'All dimensions are saved|Stopping worker threads' "$D/latest.log"), world file written: $([ "$AFTER" != "$BEFORE" ] && echo yes || echo no), app gone: $(running && echo no || echo yes)"
         else
-            say "$V: CRASHED in the world"
+            say "$V: CRASHED $PLACE"
         fi
     else
-        say "$V: FAILED, not in the world (app running: $(running && echo yes || echo no))"
+        say "$V: FAILED, not $PLACE (app running: $(running && echo yes || echo no))"
         $ADB exec-out screencap -p > "$D/failed.png" < /dev/null
     fi
-    sh_ cat $GAME/logs/latest.log > "$D/latest.log"
-    sh_ cat $FILES/latestlog.txt > "$D/launcher.log"
-    $ADB logcat -d < /dev/null | grep -E "$APP|Unity|DEBUG|libc|Vivecraft|TestLaunch|AndroidRuntime" > "$D/logcat.log"
+    masked $GAME/logs/latest.log > "$D/latest.log"
+    masked $FILES/latestlog.txt > "$D/launcher.log"
+    $ADB logcat -d < /dev/null | grep -E "$APP|Unity|DEBUG|libc|Vivecraft|TestLaunch|AndroidRuntime" | $MASK > "$D/logcat.log"
+    say "$V: menu room moved to the player: $(grep -c 'moved the menu room to the player' "$D/latest.log") times, VR connected: $(grep -c 'OpenXR initialized & VR connected' "$D/latest.log"), session mod: $(sh_ "[ -f $GAME/mods/Vivecraft-Session.jar ] && echo yes || echo no")"
+    grep -hE "VR session (suspended|continues)|OpenXR stopped, (closing|disabling)|Failed to initialize VR|errored: XR_ERROR" "$D/latest.log" | grep -v PATH_UNSUPPORTED | sed 's/^\[[0-9:]*\] //' | sort | uniq -c | head -8 | tee -a "$OUT/summary.txt"
     say "$V: voice chat codecs loaded: $(grep -h 'Redirecting library load' "$D/launcher.log" "$D/logcat.log" | grep -oE 'lib[a-z]+4j\.so$' | sort -u | tr '\n' ' ')"
     grep -hE "Failed to validate (Opus|RNNoise|Speex|LAME)|libm.so.6|Failed to load library flite|narrator can.t speak" "$D/latest.log" "$D/launcher.log" | sort -u | head -6 | tee -a "$OUT/summary.txt"
     grep -hE "SIG[A-Z]+|Game crashed|TestLaunch: FAILED|Fatal signal" "$D/logcat.log" "$D/launcher.log" | head -5 | tee -a "$OUT/summary.txt"
