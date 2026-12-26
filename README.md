@@ -12,3 +12,6 @@ Unofficial builds of the branch [mojolauncher-migration](https://github.com/krzk
 
 `mobileglues/libmobileglues.so`: [MobileGlues](https://github.com/MobileGL-Dev/MobileGlues) 2.0.1 (LGPL-2.1) with GL_OVR_multiview2 added. The change and the build script are in
 `engine/mobileglues/` of the branch `mojolauncher-migration`.
+
+`sdl/libSDL3.so`: [MojoLauncher's SDL](https://github.com/MojoLauncher/MojoSDL) 3.5.3 (zlib license), changed to run without an Android window. The change and the
+build script are in `engine/sdl/` of the same branch.
