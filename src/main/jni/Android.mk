@@ -68,6 +68,19 @@ LOCAL_MODULE := questcraft
 LOCAL_SRC_FILES := questcraft/launcher_state.c
 include $(BUILD_SHARED_LIBRARY)
 
+# The narrator loads its speech library and the voice under these names
+include $(CLEAR_VARS)
+LOCAL_MODULE := flite
+LOCAL_CFLAGS := -fvisibility=hidden
+LOCAL_SRC_FILES := questcraft/flite.c
+include $(BUILD_SHARED_LIBRARY)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := flite_cmu_us_kal16
+LOCAL_CFLAGS := -fvisibility=hidden
+LOCAL_SRC_FILES := questcraft/flite_voice.c
+include $(BUILD_SHARED_LIBRARY)
+
 include $(CLEAR_VARS)
 LOCAL_LDLIBS := -llog -landroid -lGLESv3 -lvulkan -lEGL
 LOCAL_CFLAGS := -DXR_USE_PLATFORM_ANDROID -DXR_USE_GRAPHICS_API_OPENGL_ES

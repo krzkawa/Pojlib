@@ -4,7 +4,8 @@
 metadata. **Only 1.21.11 has been played in VR on a headset with this engine.** On a Quest 3 (Android 14), in Minecraft's demo mode with
 Fabric and QuestCraft's default mods, it loaded in 44 seconds, switched from the lobby to Vivecraft and ran a world for 8 minutes at mostly 72 of
 72 frames per second, after about 45 seconds of stutter (down to 9). Quitting saved the world and went back to the lobby. Longer sessions, multiplayer, signing in and the other versions haven't been tested.
-Simple Voice Chat's codecs and the narrator don't load, because their libraries are made for desktop Linux.
+Simple Voice Chat's codecs and the narrator work on emulated Android, and weren't tried on a headset yet. In 1.19.4, 1.20.4
+and 1.20.6 voice chat uses its slower Java codec, without noise suppression.
 
 | Minecraft | Asks for Java / LWJGL | Runs with | Vivecraft for QuestCraft | Status |
 | --- | --- | --- | --- | --- |

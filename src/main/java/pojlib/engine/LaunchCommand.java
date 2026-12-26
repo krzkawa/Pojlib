@@ -95,6 +95,10 @@ public final class LaunchCommand {
         command.add("-Djna.boot.library.path=" + (jnaNatives == null ? natives : jnaNatives + ":" + natives));
         command.add("-Djna.nosys=true");
         command.add("-Djna.tmpdir=" + cacheDir);
+        // For the narrator, which looks for the speech library of desktop Linux. Ours uses Android's text to speech.
+        command.add("-Djna.library.path=" + natives);
+        // Android has no locale variables, and without them JNA would only pass on ASCII
+        command.add("-Djna.encoding=UTF-8");
         command.add("-Dorg.sqlite.lib.path=" + natives);
 
         command.add("-Dlog4j2.formatMsgNoLookups=true"); // Log4j RCE mitigation

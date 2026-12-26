@@ -14,6 +14,8 @@ maintained launcher that grew out of PojavLauncher. This page is about how the t
 | `substitutions.json`, FreeType, shaderc, SPIRV-Cross, OpenAL | MojoLauncher's binaries | downloaded by the build, see `engine.lock` |
 | MobileGlues 2.0.1, the renderer | its repository, with a patch | downloaded by the build, see `engine.lock` |
 | SDL 3.5.3, the window library since Minecraft 26.3 | [MojoLauncher's fork](https://github.com/MojoLauncher/MojoSDL), with a patch | downloaded by the build, see `engine.lock` |
+| Voice chat codecs: Opus, RNNoise, LAME, Speex | the repositories of Simple Voice Chat's author, compiled for Android | downloaded by the build, see `engine.lock` |
+| `libflite`, the narrator's speech library | QuestCraft | `src/main/jni/questcraft` |
 | Java 21 and 25 | [jre-download](https://github.com/MojoLauncher/jre-download) | downloaded on the headset, see `JavaRuntime` |
 | OpenXR handles (`libvloader`, `libqcxr`) | QuestCraft | `src/main/jni/questcraft` |
 | Version selection, installation, launch arguments | QuestCraft | `src/main/java/pojlib/engine` |
@@ -77,6 +79,17 @@ signatures, so the engine can change without the Unity project noticing.
 - **Java 17 isn't used.** Minecraft 1.19 and 1.20 run on Java 21, as they did in QuestCraft before. It has the
   generational ZGC, whose short pauses matter for VR. Java 25 also uses compact object headers to save memory.
 - **JNA natives are downloaded per version.** JNA refuses natives of another version, and QuestCraft shipped only one.
+- **Voice chat gets its codecs from us.** Simple Voice Chat unpacks codecs that are made for desktop Linux, which Android can't
+  load. The mod then uses a slower Opus in Java and has no noise suppression, gain control or recording. `engine/voicechat/build.sh`
+  compiles the same releases for Android, and `mojort` loads those instead. `NativeReplacements` lists the checksums
+  of the libraries they replace. The mod has them in the name of the folder it unpacks to, so a version of the mod with other codecs
+  is left alone and keeps using Java. Those are the versions for 1.19.4, 1.20.4 and 1.20.6.
+- **The microphone is OpenAL's.** Voice chat records through the OpenAL in the engine, which uses Android's AAudio. The app needs
+  the microphone permission, which the Unity project asks for.
+- **The narrator uses Android's text to speech.** Minecraft calls the speech library Flite on Linux. Our `libflite` has the functions
+  it uses, and passes the text to `pojlib.engine.Narrator`. Android's text to speech starts when the narrator says something
+  for the first time. `libflite` attaches the narrator's thread to Android's runtime only while it speaks, because
+  Android ends the app when an attached thread stops.
 - **commons-compress stays at 1.24.0.** The D8 of Android Gradle Plugin 7.4.2, which Unity 2022.3 uses, crashes on
   1.25.0, and on the commons-lang3 that 1.26 needs.
 - **Left out of MojoLauncher:** Turnip and the other renderers, the Forge installer, and its user interface.

@@ -52,14 +52,22 @@ static void library_preload_hook(JNIEnv *env, const char* name) {
 }
 
 // Redirects known libraries load path to predefined one
+// QuestCraft: a library is known by its file name and the name of its folder, which has a checksum for the
+// libraries that mods unpack. Another build of a library can have other functions, so the file name isn't enough.
 static jstring library_redirect_hook(JNIEnv* env, jstring original_name, const char* name){
     if(!additional_natives_dir || !replacements) return original_name;
-    char* base = basename(name);
-    if(strstr(replacements, base) == NULL) {
+    const char* base = strrchr(name, '/');
+    if(base == NULL || base == name) return original_name;
+    const char* folder = base - 1;
+    while(folder > name && *(folder - 1) != '/') folder--;
+    const char* known = strstr(replacements, folder);
+    size_t known_length = strlen(folder);
+    if(known == NULL || (known != replacements && known[-1] != ':')
+            || (known[known_length] != ':' && known[known_length] != 0)) {
         return original_name;
     }
     char buf[PATH_MAX];
-    snprintf(buf, PATH_MAX, "%s/%s", additional_natives_dir, base);
+    snprintf(buf, PATH_MAX, "%s%s", additional_natives_dir, base);
     printf("Redirecting library load: %s -> %s\n", name, buf);
     jstring new = (*env)->NewStringUTF(env, buf);
     return new;
@@ -69,7 +77,11 @@ static jstring library_redirect_hook(JNIEnv* env, jstring original_name, const c
 do { \
     const char *name_n = (*env)->GetStringUTFChars(env, name, NULL); \
     library_preload_hook(env, name_n); \
+    /* QuestCraft: the string is released under its own name, and the hints are for the library that is loaded */ \
+    jstring original_name = name; \
     name = library_redirect_hook(env, name, name_n); \
+    (*env)->ReleaseStringUTFChars(env, original_name, name_n); \
+    name_n = (*env)->GetStringUTFChars(env, name, NULL); \
     const bool hintsRequired = apiRequiresHints(); \
     hinter_t hinter; \
     if (hintsRequired) hinter_process(&hinter, name_n); \

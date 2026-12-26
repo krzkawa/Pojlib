@@ -34,6 +34,7 @@ import pojlib.engine.GameInstaller;
 import pojlib.engine.JavaRuntime;
 import pojlib.engine.JvmLauncher;
 import pojlib.engine.LaunchCommand;
+import pojlib.engine.Narrator;
 import pojlib.engine.RuntimeInstaller;
 import pojlib.engine.VivecraftLwjgl;
 import pojlib.util.json.MinecraftInstances;
@@ -189,6 +190,7 @@ public class JREUtils {
         FileUtils.forceMkdir(command.lwjglNativesDir());
         FileUtils.forceMkdir(command.unpackedNativesDir());
         initializeExtraNatives(instance);
+        Narrator.prepare(activity);
 
         if (API.currentAcc != null && !API.currentAcc.uuid.isEmpty()) {
             System.out.println("UUID: " + API.currentAcc.uuid);

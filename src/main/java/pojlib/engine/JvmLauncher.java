@@ -70,6 +70,7 @@ public final class JvmLauncher {
         if (JREUtils.chdir(command.gameDir.getAbsolutePath()) != 0) {
             throw new IllegalStateException("Couldn't open " + command.gameDir);
         }
+        JREUtils.setLibraryOverrides(command.nativeLibraryDir.getAbsolutePath(), NativeReplacements.asPathList());
         // There is no window in VR, and SDL's Android driver needs one
         Os.setenv("SDL_VIDEO_DRIVER", "offscreen", true);
         CallbackBridge.minibridgeInit();

@@ -9,5 +9,10 @@ eeee697bf6954c2f1df27e1fa4d9acc87e9ce51c249b659b14db8cf6a431d4e2 https://raw.git
 ff3672c2cb4522967368cb2ef9550a85bb32cc4f975d675204beb1b80ab16f95 https://raw.githubusercontent.com/krzkawa/Pojlib/92350efd16d8fe18293f69301ca369c9ddffe168/mobileglues/libmobileglues.so
 # Minecraft's window library since 26.3, without a window. It's built with engine/sdl/build.sh.
 2f5194ce4fc72198cebe6cb0fc212aa8141e777156c04f2a2711c41be4de1f41 https://raw.githubusercontent.com/krzkawa/Pojlib/2a022c362320e5c7e0e191f80702d94bb8ddbc9d/sdl/libSDL3.so
+# The codecs of Simple Voice Chat, which the mod only has for desktop Linux. They're built with engine/voicechat/build.sh.
+825d0ec59565de2f6dd37a7554bdde8c9049004509862a3b7f448543fe9527de https://raw.githubusercontent.com/krzkawa/Pojlib/8b3a51a4299796582d4f44d611706a5b0c622188/voicechat/libopus4j.so
+d542cf29474fe462a7e38fb763d69b5b1c13c566f8001ead24722c1370f9d31b https://raw.githubusercontent.com/krzkawa/Pojlib/8b3a51a4299796582d4f44d611706a5b0c622188/voicechat/librnnoise4j.so
+6dd03eb54df8456b83c828c05dae32824057900290d674de5f9dd7664e27cc55 https://raw.githubusercontent.com/krzkawa/Pojlib/8b3a51a4299796582d4f44d611706a5b0c622188/voicechat/liblame4j.so
+efbac06b1820cf760568f12a3e95908ff160b84f2d45f6353c902a03a1d79ce8 https://raw.githubusercontent.com/krzkawa/Pojlib/8b3a51a4299796582d4f44d611706a5b0c622188/voicechat/libspeex4j.so
 # Gets the method that Vivecraft needs added, see addVivecraftMethod in build.gradle
 da712e543653092934105582a894969b5a10a6eafc50d7e77fce9af667204a19 https://github.com/MojoLauncher/unilwjgl3-builder/releases/download/v3.3.3-r6/lwjgl-3.3.3.jar

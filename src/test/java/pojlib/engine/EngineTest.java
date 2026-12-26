@@ -125,4 +125,13 @@ public class EngineTest {
             assertTrue(runtime.gcArguments().contains("-XX:-UseNUMA"));
         }
     }
+
+    @Test
+    public void replacedLibrariesHaveTheFolderThatTheModUnpacksThemTo() {
+        // From the log of Simple Voice Chat 2.6.17 on a Quest, with the MD5 of natives/linux-aarch64/libopus4j.so
+        String[] paths = NativeReplacements.asPathList().split(":");
+        assertEquals(4, paths.length);
+        assertEquals("libopus4j-0c14ef959ab7d20b13b3d22401544f72/libopus4j.so", paths[0]);
+        for (String path : paths) assertTrue(path, path.matches("(lib\\w+4j)-[0-9a-f]{32}/\\1\\.so"));
+    }
 }
