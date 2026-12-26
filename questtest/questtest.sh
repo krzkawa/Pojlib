@@ -8,7 +8,8 @@
 # The headset has to be unlocked. The script never unlocks it, uninstalls anything or clears data.
 # If MASK is a command, all logs go through it before they are written.
 # It adds one world, "QuestTest", to each version, and leaves the other worlds alone.
-# It stops when the app is already open, and below 25% battery (MIN_BATTERY). Start it again to go on.
+# It stops when the app is already open, and below 25% battery (MIN_BATTERY),
+# and when the headset gets too hot. Start it again to go on.
 # The logs can hold account details once someone has signed in, so look at them before you share them.
 # Results: results-<date>/<version>/ next to this script, and a summary in results-<date>/summary.txt
 
@@ -34,7 +35,37 @@ battery() { sh_ dumpsys battery | grep "^  level:" | tr -dc 0-9; }
 masked() { sh_ cat "$1" 2> /dev/null | $MASK; }
 running() { [ -n "$(sh_ pidof $APP)" ]; }
 
+temperature() { sh_ dumpsys battery | grep "^  temperature:" | tr -dc 0-9; }
+throttled() { [ "$(sh_ dumpsys thermalservice | grep -m1 "Thermal Status" | tr -dc 0-9)" -ge 3 ] 2> /dev/null; }
+
+# Waits with the app closed until the headset has cooled down. The display stays on, because the headset can lock itself
+cool_down() {
+    local waited=0
+    [ "$(temperature)" -ge 430 ] 2> /dev/null || return 0
+    say "The headset has $(temperature) tenths of a degree, waiting until it's below 400"
+    sh_ am force-stop $APP
+    while [ $waited -lt 900 ]; do
+        sleep 60
+        waited=$((waited + 60))
+        connected || return 1
+        [ "$(temperature)" -lt 400 ] && return 0
+    done
+    [ "$(temperature)" -lt 430 ]
+}
+
+# What wait_for found
+reason() {
+    case $1 in
+        1) echo "timeout" ;;
+        2) echo "the app has closed" ;;
+        3) echo "the battery is low" ;;
+        4) echo "the connection is gone" ;;
+        5) echo "the headset is too hot" ;;
+    esac
+}
+
 finish() {
+    [ -n "$RECORDER" ] && kill "$RECORDER" 2> /dev/null
     sh_ am force-stop $APP
     sh_ am broadcast -a com.oculus.vrpowermanager.automation_disable > /dev/null
     say "The proximity sensor works normally again"
@@ -61,7 +92,9 @@ wait_for() {
         sh_ "grep -qE '$2' $1 2>/dev/null" && return 0
         sleep 5
         waited=$((waited + 5))
-        [ "$(battery)" -lt "$MIN_BATTERY" ] && return 3
+        connected || return 4
+        [ "$(battery)" -lt "$MIN_BATTERY" ] 2> /dev/null && return 3
+        { [ "$(temperature)" -ge 500 ] 2> /dev/null || throttled; } && return 5
         # The app needs a moment to start
         if [ $waited -gt 30 ] && ! running; then return 2; fi
     done
@@ -79,6 +112,7 @@ if locked; then say "LOCKED after waking up. Unlock the headset first."; exit 1;
 for V in $VERSIONS; do
     if ! connected; then say "The connection is gone, stopping before $V"; break; fi
     if [ "$(battery)" -lt "$MIN_BATTERY" ]; then say "Battery $(battery)%, stopping before $V"; break; fi
+    if throttled || ! cool_down; then say "The headset is too hot, stopping before $V"; break; fi
     D=$OUT/$V
     GAME=$FILES/instances/$V
     mkdir -p "$D"
@@ -90,9 +124,9 @@ for V in $VERSIONS; do
         say "$V: installing"
         start "$V"
         # The first start of a version can only reach the title screen
-        if ! wait_for "$GAME/logs/latest.log" "Sound engine started|Game took" 1200; then
-            say "$V: FAILED while installing or in the first start"
-        fi
+        wait_for "$GAME/logs/latest.log" "Sound engine started|Game took" 1200
+        RESULT=$?
+        [ $RESULT = 0 ] || say "$V: FAILED while installing or in the first start, $(reason $RESULT)"
         sleep 20
         $ADB exec-out screencap -p > "$D/first-start.png" < /dev/null
         masked $GAME/logs/latest.log > "$D/first-start-latest.log"
@@ -100,6 +134,8 @@ for V in $VERSIONS; do
         sh_ am force-stop $APP
         sleep 2
         set_logs_aside "$V-first-start"
+        [ $RESULT -ge 3 ] && break
+        [ $RESULT = 0 ] || continue
     fi
 
     # The world, and no first-run screen that waits for a click. A newer world would be refused or damaged
@@ -122,13 +158,16 @@ for V in $VERSIONS; do
     T=$(date +%s)
     if [ -n "$WORLD" ]; then PLACE="in the world"; READY="logged in with entity id"; else PLACE="on the title screen"; READY="Sound engine started"; fi
     start "$V" $WORLD
-    if wait_for "$GAME/logs/latest.log" "$READY" 420; then
+    wait_for "$GAME/logs/latest.log" "$READY" 420
+    RESULT=$?
+    if [ $RESULT = 0 ]; then
         say "$V: $PLACE after $(($(date +%s) - T)) s"
         # Streamed, because the headset's buffer is too small for it
         $ADB logcat -T 1 -s VrApi < /dev/null > "$D/vrapi.log" &
         RECORDER=$!
         sleep "$PLAY_SECONDS"
         kill $RECORDER 2> /dev/null
+        RECORDER=
         if running; then
             $ADB exec-out screencap -p > "$D/world.png" < /dev/null
             say "$V: $(grep -o 'FPS=[0-9]*/[0-9]*' "$D/vrapi.log" | sed 's/FPS=//' | awk -F/ \
@@ -152,7 +191,7 @@ for V in $VERSIONS; do
             say "$V: CRASHED $PLACE"
         fi
     else
-        say "$V: FAILED, not $PLACE (app running: $(running && echo yes || echo no))"
+        say "$V: FAILED, not $PLACE, $(reason $RESULT)"
         $ADB exec-out screencap -p > "$D/failed.png" < /dev/null
     fi
     masked $GAME/logs/latest.log > "$D/latest.log"
@@ -163,6 +202,7 @@ for V in $VERSIONS; do
     say "$V: voice chat codecs loaded: $(grep -h 'Redirecting library load' "$D/launcher.log" "$D/logcat.log" | grep -oE 'lib[a-z]+4j\.so$' | sort -u | tr '\n' ' ')"
     grep -hE "Failed to validate (Opus|RNNoise|Speex|LAME)|libm.so.6|Failed to load library flite|narrator can.t speak" "$D/latest.log" "$D/launcher.log" | sort -u | head -6 | tee -a "$OUT/summary.txt"
     grep -hE "SIG[A-Z]+|Game crashed|TestLaunch: FAILED|Fatal signal" "$D/logcat.log" "$D/launcher.log" | head -5 | tee -a "$OUT/summary.txt"
-    say "$V: battery $(battery)%"
+    say "$V: battery $(battery)%, $(temperature) tenths of a degree"
+    if [ $RESULT -ge 3 ]; then say "Stopping, $(reason $RESULT)"; break; fi
     if locked; then say "The headset has locked itself, stopping"; break; fi
 done
