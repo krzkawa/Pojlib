@@ -12,6 +12,7 @@ import com.google.gson.JsonObject;
 import org.lwjgl.glfw.CallbackBridge;
 
 import pojlib.account.MinecraftAccount;
+import pojlib.account.OfflineAccounts;
 import pojlib.util.FileUtil;
 import pojlib.util.GsonUtils;
 import pojlib.util.JREUtils;
@@ -237,6 +238,10 @@ public class API {
      *                 or {@link API#load(MinecraftInstances, String)}
      */
     public static void launchInstance(Activity activity, MinecraftAccount account, MinecraftInstances.Instance instance) {
+        if (account != null && account.isOffline && !hasOfficialAccount(activity)) {
+            Logger.getInstance().appendToLog("Offline accounts need an official account! Not launching.");
+            return;
+        }
         InstanceHandler.launchInstance(activity, account, instance);
     }
 
@@ -258,10 +263,44 @@ public class API {
      * @return True if removal was successful
      */
     public static boolean removeAccount(Activity activity, String uuid) {
-        if(currentAcc.uuid.equals(uuid)) {
+        if(currentAcc != null && currentAcc.uuid.equals(uuid)) {
             currentAcc = null;
         }
         return MinecraftAccount.removeAccount(activity, uuid);
+    }
+
+    /**
+     * Check if an account that signed in with Microsoft and owns Minecraft is added. Offline accounts need one.
+     *
+     * @param activity Android activity object
+     */
+    public static boolean hasOfficialAccount(Activity activity) {
+        return OfflineAccounts.areUnlocked(new File(activity.getFilesDir(), "accounts"));
+    }
+
+    /**
+     * Create an offline account and select it. Only works if {@link API#hasOfficialAccount(Activity)}
+     *
+     * @param activity Android activity object
+     * @param name The name of the player
+     * @return An empty string if it worked, otherwise a message for the player
+     */
+    public static String createOfflineAccount(Activity activity, String name) {
+        try {
+            selectAccount(OfflineAccounts.create(new File(activity.getFilesDir(), "accounts"), name));
+            return "";
+        } catch (IOException e) {
+            Logger.getInstance().appendToLog("Couldn't create an offline account! | " + e.getMessage());
+            return e.getMessage();
+        }
+    }
+
+    private static void selectAccount(MinecraftAccount account) {
+        API.profileImage = MinecraftAccount.getSkinFaceUrl(account);
+        API.profileName = account.username;
+        API.profileUUID = account.uuid;
+        API.isDemoMode = account.isDemoMode;
+        currentAcc = account;
     }
 
     /**
@@ -278,25 +317,25 @@ public class API {
         }
 
         MinecraftAccount acc = MinecraftAccount.load(activity.getFilesDir() + "/accounts", accountUUID);
-        if(acc != null && (acc.expiresOn >= System.currentTimeMillis() || !hasConnection(activity) || acc.isDemoMode)) {
-            API.profileImage = MinecraftAccount.getSkinFaceUrl(acc);
-            API.profileName = acc.username;
-            API.profileUUID = acc.uuid;
-            API.isDemoMode = acc.isDemoMode;
-            currentAcc = acc;
+        if(acc != null && acc.isOffline) {
+            // Without an official account it's locked, and the sign in below asks for one
+            if(hasOfficialAccount(activity)) {
+                selectAccount(acc);
+                return;
+            }
+        } else if(acc != null && (acc.expiresOn >= System.currentTimeMillis() || !hasConnection(activity) || acc.isDemoMode)) {
+            selectAccount(acc);
             return;
         } else if(acc != null && acc.expiresOn < System.currentTimeMillis()) {
             MinecraftAccount refreshed = LoginHelper.refreshAccount(activity, accountUUID);
             if(refreshed != null) {
-                API.profileImage = MinecraftAccount.getSkinFaceUrl(refreshed);
-                API.profileName = refreshed.username;
-                API.profileUUID = refreshed.uuid;
-                API.isDemoMode = refreshed.isDemoMode;
-                currentAcc = refreshed;
+                selectAccount(refreshed);
                 return;
             }
         }
 
+        // Otherwise the launcher would take the account from before for the new one
+        currentAcc = null;
         LoginHelper.login(activity);
     }
 

@@ -97,7 +97,7 @@ public class MinecraftInstances {
             List<String> args = new ArrayList<>(Arrays.asList(
                     "--username", account.username, "--version", versionName, "--gameDir", gameDir,
                     "--assetsDir", assetsDir, "--assetIndex", assetIndex, "--uuid", account.uuid.replace("-", ""),
-                    "--accessToken", account.accessToken, "--userType", account.userType, "--versionType", "release"));
+                    "--accessToken", account.accessToken, "--userType", account.isOffline ? "legacy" : account.userType, "--versionType", "release"));
             if (account.isDemoMode) {
                 args.add("--demo");
             }
