@@ -68,6 +68,73 @@
       ]
     },
     {
+      "name": "26.1.2",
+      "coreMods": [
+        {
+          "slug": "Vivecraft",
+          "version": "1.3.19-mojo.1",
+          "download_link": "https://raw.githubusercontent.com/krzkawa/VivecraftMod/refs/heads/builds/26.1/vivecraft-26.1.2-1.3.19-mojo.1-fabric.jar"
+        },
+        {
+          "slug": "Fabric-API",
+          "version": "0.155.5+26.1.2",
+          "download_link": "https://cdn.modrinth.com/data/P7dR8mSH/versions/eWibLX0f/fabric-api-0.155.5%2B26.1.2.jar"
+        }
+      ],
+      "defaultMods": [
+        {
+          "slug": "Sodium",
+          "version": "mc26.1.2-0.9.4-fabric",
+          "download_link": "https://cdn.modrinth.com/data/AANobbMI/versions/PpYtWuMk/sodium-fabric-0.9.4%2Bmc26.1.2.jar"
+        },
+        {
+          "slug": "Lithium",
+          "version": "mc26.1.2-0.24.7-fabric",
+          "download_link": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/Oqq8TOAV/lithium-fabric-0.24.7%2Bmc26.1.2.jar"
+        },
+        {
+          "slug": "BadOptimizations",
+          "version": "3.0.2",
+          "download_link": "https://cdn.modrinth.com/data/g96Z4WVZ/versions/Yvs8Kmgr/BadOptimizations-3.0.2-26.1-4.jar"
+        },
+        {
+          "slug": "zFastNoise",
+          "version": "1.1.1+26.1",
+          "download_link": "https://cdn.modrinth.com/data/OnlVIpq5/versions/CqStbDCU/zfastnoise-1.1.1%2B26.1.jar"
+        },
+        {
+          "slug": "zConfig",
+          "version": "1.0.0+26.x",
+          "download_link": "https://cdn.modrinth.com/data/4qmvXRB9/versions/tsgt79sG/zconfig-1.0.0%2B26.x.jar"
+        },
+        {
+          "slug": "Ferrite-Core",
+          "version": "9.0.0-fabric",
+          "download_link": "https://cdn.modrinth.com/data/uXXizFIs/versions/d5ddUdiB/ferritecore-9.0.0-fabric.jar"
+        },
+        {
+          "slug": "Modernfix-mVUS",
+          "version": "5.29.1-build.2+mc26.1.2",
+          "download_link": "https://cdn.modrinth.com/data/TjSm1wrD/versions/nQJGvgw7/modernfix-fabric-5.29.1-build.2%2Bmc26.1.2.jar"
+        },
+        {
+          "slug": "Better-Biome-Blend",
+          "version": "26.1-1.4.2-fabric",
+          "download_link": "https://cdn.modrinth.com/data/Rs6c7WyL/versions/Y2pTx6ax/betterbiomeblend-fabric-26.1-1.4.2.jar"
+        },
+        {
+          "slug": "EntityCulling",
+          "version": "1.12.3",
+          "download_link": "https://cdn.modrinth.com/data/NNAgCjsB/versions/kqX6zOWX/entityculling-fabric-1.12.3-mc26.1.jar"
+        },
+        {
+          "slug": "Simple-Voice-Chat",
+          "version": "fabric-2.6.28+26.1.2",
+          "download_link": "https://cdn.modrinth.com/data/9eGKb6K1/versions/9lI4aQ4y/voicechat-fabric-2.6.28%2B26.1.2.jar"
+        }
+      ]
+    },
+    {
       "name": "1.21.11",
       "coreMods": [
         {

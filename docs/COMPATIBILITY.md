@@ -11,7 +11,8 @@ Simple Voice Chat's codecs and the narrator don't load, because their libraries 
 | 1.19.2, 1.19.4, 1.20.1, 1.20.4 | 17 / 3.3.1 or 3.3.2 | Java 21, LWJGL 3.3.3 | released | engine ready, offered |
 | 1.20.6 to 1.21.11 (as in `supportedVersions.json`) | 21 / 3.3.3 | Java 21, LWJGL 3.3.3 | released | engine ready, offered |
 | 26.2 | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | test build from QuestCraft's `OpenXR-26.2` branch | offered for testing. On a Quest 3 a world opens and runs, at mostly 72 of 72 frames per second, and carries on after the headset's menu was open. The controller layout matches 1.21.11, which was only tested with a simulated headset so far. Jumping with both grips (Climbey) isn't bound |
-| 26.1.x | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | none | engine ready, **not offered** |
+| 26.1.2 | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | test build, branch `mojolauncher-26.1` | offered for testing, **not tested on a headset yet**. Tested on a PC like the other 26.x versions |
+| 26.1, 26.1.1 | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | none | engine ready, not offered because of 26.1.2 |
 | 26.3, 26.4, 26.4.1 | 25 / 3.4.3 | nothing | none | not supported. They use SDL instead of GLFW, and the launcher refuses them. |
 
 A version is only added to `supportedVersions.json` when it has a Vivecraft build and was tested on a headset. 26.2 is in the list of
