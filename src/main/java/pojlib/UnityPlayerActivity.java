@@ -34,6 +34,7 @@ import org.lwjgl.glfw.CallbackBridge;
 
 import fr.spse.gamepad_remapper.RemapperManager;
 import fr.spse.gamepad_remapper.RemapperView;
+import pojlib.engine.JvmLauncher;
 import pojlib.input.AWTInputBridge;
 import pojlib.input.EfficientAndroidLWJGLKeycode;
 import pojlib.input.GrabListener;
@@ -358,6 +359,8 @@ public class UnityPlayerActivity extends ActivityGroup implements IUnityPlayerLi
     // Quit Unity
     @Override protected void onDestroy ()
     {
+        // Android waits 10 seconds for this method
+        JvmLauncher.awaitExit(8000);
         mUnityPlayer.destroy();
         super.onDestroy();
     }

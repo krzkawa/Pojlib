@@ -24,12 +24,10 @@ ACC_NATIVE = 0x0100
 OTHER_SYSTEMS = ("org/vivecraft/client_vr/utils/external/",
                  "org/lwjgl/system/windows/", "org/lwjgl/system/macosx/", "org/lwjgl/system/freebsd/", "org/lwjgl/opengl/WGL")
 # Used by the LWJGL versions that QuestCraft can launch, see pojlib.engine.Substitutions
-LWJGL_VERSIONS = ("3.3.3", "3.4.1")
-# SDL is only needed by Minecraft versions that QuestCraft refuses
-SKIPPED_MODULES = {"lwjgl-sdl"}
+LWJGL_VERSIONS = ("3.3.3", "3.4.1", "3.4.3")
 CACHE = os.path.join(tempfile.gettempdir(), "questcraft-lwjgl")
 # Only exists on Windows
-UNUSED = {"org/lwjgl/util/vma/Vma.nvmaGetMemoryWin32Handle"}
+UNUSED = {"org/lwjgl/util/vma/Vma.nvmaGetMemoryWin32Handle", "org/lwjgl/util/vma/Vma.nvmaGetMemoryWin32Handle2"}
 
 
 def native_methods(data):
@@ -158,7 +156,7 @@ def lwjgl_jars(substitutions, version):
     jars, libraries = [], []
     for name, library in substitutions["libraries"].items():
         parts = name.split(":")
-        if parts[0] != "org.lwjgl" or parts[2] != version or parts[1] in SKIPPED_MODULES or library.get("skip"):
+        if parts[0] != "org.lwjgl" or parts[2] != version or library.get("skip"):
             continue
         downloads = library["downloads"]
         if "artifact" in downloads:

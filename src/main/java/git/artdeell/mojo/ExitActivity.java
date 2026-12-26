@@ -9,6 +9,7 @@ import androidx.annotation.Keep;
 import org.lwjgl.glfw.CallbackBridge;
 
 import pojlib.UnityPlayerActivity;
+import pojlib.engine.JvmLauncher;
 import pojlib.util.Logger;
 
 /**
@@ -25,9 +26,11 @@ public final class ExitActivity {
     public static void showExitMessage(Context context, int code, boolean isSignal) {
         try {
             Logger.getInstance().appendToLog(isSignal ? "The game crashed" : "The game exited with code " + code);
-            // Replaces the process
-            CallbackBridge.restartUnitySession((UnityPlayerActivity) context);
-            Thread.sleep(RESTART_TIMEOUT_MS);
+            if (!JvmLauncher.onExit()) {
+                // Replaces the process
+                CallbackBridge.restartUnitySession((UnityPlayerActivity) context);
+                Thread.sleep(RESTART_TIMEOUT_MS);
+            }
         } catch (Throwable e) {
             Log.e("QuestCraft", "Couldn't return to the launcher", e);
         }

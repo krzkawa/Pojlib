@@ -83,6 +83,8 @@ public final class LaunchCommand {
         // Vivecraft for 26.x brings the OpenXR loader for desktop Linux, which would be found first
         command.add("-Dorg.lwjgl.openxr.libname=" + new File(nativeLibraryDir, "libopenxr_loader.so"));
         command.add("-Dorg.lwjgl.spvc.libname=spirv-cross-c-shared");
+        // Minecraft 26.3 replaced GLFW with it
+        command.add("-Dorg.lwjgl.sdl.libname=" + new File(nativeLibraryDir, "libSDL3.so"));
         // There is no jemalloc for Android in the engine
         command.add("-Dorg.lwjgl.system.allocator=system");
         // Our OpenAL and Vivecraft's OpenXR loader aren't LWJGL's own builds, which it warns about.

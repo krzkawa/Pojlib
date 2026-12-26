@@ -37,9 +37,18 @@ public class EngineTest {
     }
 
     @Test
+    public void minecraft263UsesSdl() throws IOException {
+        VersionInfo version = TestVersions.read("26.3");
+        assertEquals(JavaRuntime.JAVA_25, JavaRuntime.select(version.javaVersion.majorVersion));
+        List<ResolvedLibrary> libraries = LibraryResolver.resolve(TestVersions.substitutions(), version);
+        assertTrue(libraries.stream().anyMatch(library -> library.path.equals("org/lwjgl/lwjgl-sdl/3.4.3/lwjgl-sdl-3.4.3.jar")));
+        // LWJGL finds the library itself through the option in LaunchCommand
+        assertTrue(libraries.stream().noneMatch(library -> library.path.contains("lwjgl-glfw")));
+    }
+
+    @Test
     public void refusesLwjglThatWouldNotWork() throws IOException {
         Substitutions substitutions = TestVersions.substitutions();
-        assertThrows(IllegalArgumentException.class, () -> substitutions.replace(MavenCoordinate.parse("org.lwjgl:lwjgl-sdl:3.4.3")));
         assertThrows(IllegalArgumentException.class, () -> substitutions.replace(MavenCoordinate.parse("org.lwjgl:lwjgl:9.9.9")));
         assertTrue(substitutions.replace(MavenCoordinate.parse("org.lwjgl:lwjgl:3.3.3:natives-windows")).isEmpty());
     }

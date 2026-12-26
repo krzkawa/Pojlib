@@ -17,6 +17,10 @@ public final class JvmLauncher {
     private static final int GLES_VERSION = 3;
     private static final int THREAD_STACK_BYTES = 8 * 1024 * 1024;
 
+    /** The thread of the game while it runs */
+    private static volatile Thread game;
+    private static volatile boolean closing;
+
     private JvmLauncher() {}
 
     /**
@@ -32,6 +36,31 @@ public final class JvmLauncher {
         }
     }
 
+    /**
+     * Gives the game time to save the world when the app is closed. Vivecraft stops the game when the headset
+     * ends the VR session, but Unity ends the process as soon as its activity is destroyed.
+     */
+    public static void awaitExit(long timeoutMs) {
+        Thread thread = game;
+        if (thread == null) return;
+        closing = true;
+        try {
+            thread.join(timeoutMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Called when the JVM exits, which doesn't end the game's thread.
+     *
+     * @return whether the app is being closed, so the launcher shouldn't open again
+     */
+    public static boolean onExit() {
+        game = null;
+        return closing;
+    }
+
     /** Runs the game until it returns. If it exits instead, the launcher is restarted. */
     public static void run(Activity activity, LaunchCommand command, String libraryPath) throws VMLoadException, ErrnoException, InterruptedException {
         // The linker reads the path when the process starts, so changing the variable isn't enough.
@@ -41,6 +70,8 @@ public final class JvmLauncher {
         if (JREUtils.chdir(command.gameDir.getAbsolutePath()) != 0) {
             throw new IllegalStateException("Couldn't open " + command.gameDir);
         }
+        // There is no window in VR, and SDL's Android driver needs one
+        Os.setenv("SDL_VIDEO_DRIVER", "offscreen", true);
         CallbackBridge.minibridgeInit();
         JavaRunner.nativeSetupExit(activity);
 
@@ -59,8 +90,10 @@ public final class JvmLauncher {
                 failure[0] = e;
             }
         }, "Minecraft", THREAD_STACK_BYTES);
+        game = thread;
         thread.start();
         thread.join();
+        game = null;
         if (failure[0] != null) throw failure[0];
     }
 }

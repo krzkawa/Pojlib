@@ -10,9 +10,10 @@ maintained launcher that grew out of PojavLauncher. This page is about how the t
 | GLFW for Android (`libglfw`), graphics loading (`libmojoexec`), JVM startup (`libmojort`) | MojoLauncher, with a small patch | `src/main/jni/mojolauncher` |
 | The Java side of those libraries | MojoLauncher | `src/main/java/git/artdeell/{dnbootstrap,mojoexec}` |
 | The rest of MojoLauncher's Java API that native code calls | QuestCraft | `src/main/java/git/artdeell/mojo` |
-| LWJGL 3.3.3 and 3.4.1 | [unilwjgl3-builder](https://github.com/MojoLauncher/unilwjgl3-builder), as listed in `substitutions.json` | downloaded on the headset |
+| LWJGL 3.3.3, 3.4.1 and 3.4.3 | [unilwjgl3-builder](https://github.com/MojoLauncher/unilwjgl3-builder), as listed in `substitutions.json` | downloaded on the headset |
 | `substitutions.json`, FreeType, shaderc, SPIRV-Cross, OpenAL | MojoLauncher's binaries | downloaded by the build, see `engine.lock` |
 | MobileGlues 2.0.1, the renderer | its repository, with a patch | downloaded by the build, see `engine.lock` |
+| SDL 3.5.3, the window library since Minecraft 26.3 | [MojoLauncher's fork](https://github.com/MojoLauncher/MojoSDL), with a patch | downloaded by the build, see `engine.lock` |
 | Java 21 and 25 | [jre-download](https://github.com/MojoLauncher/jre-download) | downloaded on the headset, see `JavaRuntime` |
 | OpenXR handles (`libvloader`, `libqcxr`) | QuestCraft | `src/main/jni/questcraft` |
 | Version selection, installation, launch arguments | QuestCraft | `src/main/java/pojlib/engine` |
@@ -28,7 +29,7 @@ signatures, so the engine can change without the Unity project noticing.
 2. `JREUtils` sets the environment and installs the Java runtime when needed.
 3. `JvmLauncher.setupGraphics` loads MobileGlues through MojoExec, and tells GLFW the size of the window.
 4. `LaunchCommand` builds the JVM options, and MojoLauncher's `JavaRunner` starts the JVM in Unity's process.
-5. Minecraft creates its window. There is no Android surface in VR, so GLFW gives it a pbuffer.
+5. Minecraft creates its window. There is no Android surface in VR, so GLFW or SDL gives it a pbuffer.
 6. Vivecraft gets that context through `VLoader`, and gives OpenXR the frames for both eyes.
 7. When the game exits or crashes, native code calls `ExitActivity`, which goes back to Unity.
 
@@ -54,8 +55,16 @@ signatures, so the engine can change without the Unity project noticing.
 - **The hidden lobby slows down.** Unity keeps running behind the game. Once the lobby has closed its VR session, it stops drawing
   and only updates 5 times a second, so the game gets the processor.
 - **A stopped VR session is a pause.** The headset stops the session when it's taken off or its menu pauses the app. The Vivecraft
-  for 26.2 pauses the world until the session is ready again, and only closes the game when the session is exiting or lost.
-- **MobileGlues gets multiview.** The Vivecraft for 26.2 draws both eyes in one pass with `GL_OVR_multiview2`, which saves
+  for 26.2 and newer pauses the world until the session is ready again, and only closes the game when the session is exiting or lost.
+- **SDL without a window.** Minecraft 26.3 replaced GLFW with SDL, whose Android driver needs a surface and an activity
+  of its own. `engine/sdl/headless.patch` lets SDL's `offscreen` driver use the EGL display that MojoExec set up, and
+  start without its Java part. `JvmLauncher` selects that driver with `SDL_VIDEO_DRIVER`, and `LaunchCommand` tells LWJGL where
+  the library is. `engine/sdl/build.sh` builds it.
+- **Minecraft renders with OpenGL.** From 26.4 it prefers Vulkan, but Vivecraft and MobileGlues were only tested with
+  OpenGL. The launcher passes `--graphicsBackend opengl`, which older versions ignore.
+- **The world is saved when the app is closed.** Android gives an app a few seconds after its activity is destroyed.
+  `UnityPlayerActivity` first asks the game to exit and waits up to 8 seconds for it. This hasn't been tested on a headset yet.
+- **MobileGlues gets multiview.** The Vivecraft for 26.2 and newer draws both eyes in one pass with `GL_OVR_multiview2`, which saves
   processor time. MobileGlues had an empty function for it. `engine/mobileglues/multiview.patch` passes it on to the driver
   and keeps `num_views` in translated shaders, `engine/mobileglues/build.sh` builds the library.
 - **Java thread priorities are on.** The game gives its server, world generation and chunk threads a low priority, which
@@ -70,7 +79,7 @@ signatures, so the engine can change without the Unity project noticing.
 - **JNA natives are downloaded per version.** JNA refuses natives of another version, and QuestCraft shipped only one.
 - **commons-compress stays at 1.24.0.** The D8 of Android Gradle Plugin 7.4.2, which Unity 2022.3 uses, crashes on
   1.25.0, and on the commons-lang3 that 1.26 needs.
-- **Left out of MojoLauncher:** SDL, Turnip and the other renderers, the Forge installer, and its user interface.
+- **Left out of MojoLauncher:** Turnip and the other renderers, the Forge installer, and its user interface.
 
 ## Updating
 
@@ -85,7 +94,7 @@ signatures, so the engine can change without the Unity project noticing.
    ```
    ./gradlew testDebugUnitTest assembleRelease
    tools/check_jni.py build/outputs/aar/Pojlib-release.aar [vivecraft.jar ...]
-   tools/check_linkage.py build/outputs/aar/Pojlib-release.aar vivecraft.jar ...
+   tools/check_linkage.py [--lwjgl 3.4.3] build/outputs/aar/Pojlib-release.aar vivecraft.jar ...
    ```
 5. Add the metadata of new Minecraft versions to `src/test/resources/versions`. `SupportedVersionsTest` fails for
    a version in `supportedVersions.json` that the engine has no parts for.

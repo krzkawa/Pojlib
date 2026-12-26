@@ -1,0 +1,172 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 878bbcd..5f9e26c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -4506,7 +4506,7 @@ endif()
+ export(TARGETS SDL3_Headers NAMESPACE "SDL3::" FILE "SDL3headersTargets.cmake")
+ 
+ if(SDL_SHARED)
+-  export(TARGETS SDL3-shared mojoexec NAMESPACE "SDL3::" FILE "SDL3sharedTargets.cmake")
++  export(TARGETS SDL3-shared NAMESPACE "SDL3::" FILE "SDL3sharedTargets.cmake")
+ endif()
+ 
+ if(SDL_STATIC)
+diff --git a/src/core/android/SDL_android.c b/src/core/android/SDL_android.c
+index 98da7ed..08de8c5 100644
+--- a/src/core/android/SDL_android.c
++++ b/src/core/android/SDL_android.c
+@@ -1740,6 +1740,11 @@ static struct LocalReferenceHolder LocalReferenceHolder_Setup(const char *func)
+ static bool LocalReferenceHolder_Init(struct LocalReferenceHolder *refholder, JNIEnv *env)
+ {
+     const int capacity = 16;
++    // QuestCraft: the game loads SDL from its own JVM, without the Java part
++    if (!env) {
++        SDL_SetError("There is no Java part");
++        return false;
++    }
+     if ((*env)->PushLocalFrame(env, capacity) < 0) {
+         SDL_SetError("Failed to allocate enough JVM local references");
+         return false;
+@@ -2875,6 +2880,11 @@ bool Android_WaitLifecycleEvent(SDL_AndroidLifecycleEvent *event, Sint64 timeout
+ {
+     bool got_event = false;
+ 
++    // QuestCraft: only the Java part sends these events, and waiting for them would never end
++    if (!Android_LifecycleEventSem) {
++        return false;
++    }
++
+     int relock_count = 0;
+     Android_LockActivityMutex();
+     while (Android_ActivityMutexCount > 1) {
+@@ -3683,6 +3693,10 @@ bool Android_JNI_OpenURL(const char *url)
+ {
+     bool result;
+     JNIEnv *env = Android_JNI_GetEnv();
++    // QuestCraft: see LocalReferenceHolder_Init
++    if (!env) {
++        return SDL_SetError("Opening links isn't supported");
++    }
+     jstring jurl = (*env)->NewStringUTF(env, url);
+     result = (*env)->CallStaticBooleanMethod(env, mActivityClass, midOpenURL, jurl);
+     (*env)->DeleteLocalRef(env, jurl);
+diff --git a/src/video/SDL_egl.c b/src/video/SDL_egl.c
+index 8b2f23d..6d0bd92 100644
+--- a/src/video/SDL_egl.c
++++ b/src/video/SDL_egl.c
+@@ -869,6 +869,13 @@ static bool SDL_EGL_PrivateChooseConfig(SDL_VideoDevice *_this, bool set_config_
+     }
+ 
+     attribs[i++] = EGL_RENDERABLE_TYPE;
++#ifdef SDL_VIDEO_DRIVER_ANDROID
++    // QuestCraft: the renderer translates desktop OpenGL to OpenGL ES, and OpenXR needs a config for that
++    if (mojoexec_renderspec.force_gles_context) {
++        attribs[i++] = EGL_OPENGL_ES3_BIT_KHR;
++        _this->egl_data->eglBindAPI(EGL_OPENGL_ES_API);
++    } else
++#endif
+     if (_this->gl_config.profile_mask == SDL_GL_CONTEXT_PROFILE_ES) {
+ #ifdef EGL_KHR_create_context
+         if (_this->gl_config.major_version >= 3 &&
+@@ -1032,6 +1039,18 @@ SDL_GLContext SDL_EGL_CreateContext(SDL_VideoDevice *_this, EGLSurface egl_surfa
+     EGLint major_version = _this->gl_config.major_version;
+     EGLint minor_version = _this->gl_config.minor_version;
+     bool profile_es = (profile_mask == SDL_GL_CONTEXT_PROFILE_ES);
++    int context_flags = _this->gl_config.flags;
++
++#ifdef SDL_VIDEO_DRIVER_ANDROID
++    // QuestCraft: see SDL_EGL_PrivateChooseConfig. The game still sees the version that it asked for.
++    if (mojoexec_renderspec.force_gles_context) {
++        profile_mask = SDL_GL_CONTEXT_PROFILE_ES;
++        profile_es = true;
++        major_version = mojoexec_renderspec.override_major_version;
++        minor_version = 0;
++        context_flags = 0;
++    }
++#endif
+ 
+     if (!_this->egl_data) {
+         SDL_SetError("EGL not initialized");
+@@ -1062,7 +1081,7 @@ SDL_GLContext SDL_EGL_CreateContext(SDL_VideoDevice *_this, EGLSurface egl_surfa
+ 
+     // Set the context version and other attributes.
+     if ((major_version < 3 || (minor_version == 0 && profile_es)) &&
+-        _this->gl_config.flags == 0 &&
++        context_flags == 0 &&
+         (profile_mask == 0 || profile_es)) {
+         /* Create a context without using EGL_KHR_create_context attribs.
+          * When creating a GLES context without EGL_KHR_create_context we can
+diff --git a/src/video/offscreen/SDL_offscreenopengles.c b/src/video/offscreen/SDL_offscreenopengles.c
+index aec33a4..c5f6afa 100644
+--- a/src/video/offscreen/SDL_offscreenopengles.c
++++ b/src/video/offscreen/SDL_offscreenopengles.c
+@@ -26,10 +26,23 @@
+ #include "SDL_offscreenvideo.h"
+ #include "SDL_offscreenwindow.h"
+ 
++#ifdef SDL_VIDEO_DRIVER_ANDROID
++#include <mojoexec.h>
++#endif
++
+ // EGL implementation of SDL OpenGL support
+ 
+ bool OFFSCREEN_GLES_LoadLibrary(SDL_VideoDevice *_this, const char *path)
+ {
++#ifdef SDL_VIDEO_DRIVER_ANDROID
++    // QuestCraft: mojoexec has the library, the path is only a name for it. Android has no EGL devices to
++    // choose from, and OpenXR uses the default display too.
++    if (!SDL_EGL_LoadLibrary(_this, NULL, EGL_DEFAULT_DISPLAY)) {
++        return false;
++    }
++    _this->egl_data->is_offscreen = true;
++    return true;
++#else
+     if (!SDL_EGL_LoadLibraryOnly(_this, path)) {
+         return false;
+     }
+@@ -50,6 +63,7 @@ bool OFFSCREEN_GLES_LoadLibrary(SDL_VideoDevice *_this, const char *path)
+     }
+ 
+     return true;
++#endif
+ }
+ 
+ SDL_GLContext OFFSCREEN_GLES_CreateContext(SDL_VideoDevice *_this, SDL_Window *window)
+@@ -66,6 +80,9 @@ bool OFFSCREEN_GLES_MakeCurrent(SDL_VideoDevice *_this, SDL_Window *window, SDL_
+ {
+     if (window) {
+         EGLSurface egl_surface = window->internal->egl_surface;
++#ifdef SDL_VIDEO_DRIVER_ANDROID
++        mojoexec_make_bigcore_affine();
++#endif
+         return SDL_EGL_MakeCurrent(_this, egl_surface, context);
+     } else {
+         return SDL_EGL_MakeCurrent(_this, NULL, NULL);
+diff --git a/src/video/offscreen/SDL_offscreenvideo.c b/src/video/offscreen/SDL_offscreenvideo.c
+index 716bf60..f383a07 100644
+--- a/src/video/offscreen/SDL_offscreenvideo.c
++++ b/src/video/offscreen/SDL_offscreenvideo.c
+@@ -37,6 +37,10 @@
+ #include "SDL_offscreenvulkan.h"
+ #include "SDL_offscreenwindow.h"
+ 
++#ifdef SDL_VIDEO_DRIVER_ANDROID
++#include <mojoexec.h>
++#endif
++
+ #define OFFSCREENVID_DRIVER_NAME "offscreen"
+ 
+ // Initialization/Query functions
+@@ -132,6 +136,12 @@ static bool OFFSCREEN_VideoInit(SDL_VideoDevice *_this)
+     mode.format = SDL_PIXELFORMAT_XRGB8888;
+     mode.w = 1024;
+     mode.h = 768;
++#ifdef SDL_VIDEO_DRIVER_ANDROID
++    // QuestCraft: the launcher sets the size
++    mode.w = mojoexec_renderspec.disp_width;
++    mode.h = mojoexec_renderspec.disp_height;
++    mode.refresh_rate = mojoexec_renderspec.disp_hz;
++#endif
+     if (SDL_AddBasicVideoDisplay(&mode) == 0) {
+         return false;
+     }

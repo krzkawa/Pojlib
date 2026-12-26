@@ -69,11 +69,6 @@ public final class Substitutions {
         // Natives for desktop systems
         if (library.classifier != null && library.classifier.startsWith("natives")) return replacements;
 
-        // MojoLauncher's SDL draws to an Android surface, which there isn't in VR
-        if (library.artifact.equals("lwjgl-sdl")) {
-            throw new IllegalArgumentException("This version of Minecraft uses SDL, which QuestCraft doesn't support yet");
-        }
-
         String version = MavenCoordinate.compareVersions(library.version, OLDEST_LWJGL) < 0 ? OLDEST_LWJGL : library.version;
         String name = library.group + ":" + library.artifact + ":" + version
                 + (library.classifier == null ? "" : ":" + library.classifier);

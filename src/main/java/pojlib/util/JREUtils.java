@@ -174,6 +174,9 @@ public class JREUtils {
         command.gameArguments = instance.generateGameArgs(account);
         command.gameArguments.addAll(Arrays.asList(
                 "--width", String.valueOf(WINDOW_WIDTH), "--height", String.valueOf(WINDOW_HEIGHT)));
+        // Newer versions prefer Vulkan, but Vivecraft and the renderer are only tested with OpenGL.
+        // Versions without this option ignore it.
+        command.gameArguments.addAll(Arrays.asList("--graphicsBackend", "opengl"));
         if (instance.jvmArguments != null) command.versionArguments = Arrays.asList(instance.jvmArguments);
         command.runtime = JavaRuntime.select(instance.javaVersion);
         command.dnsConfig = prepareDnsConfig(activity);

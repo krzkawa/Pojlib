@@ -5,8 +5,11 @@ Vivecraft is compiled against QuestCraft's old fork of LWJGL and brings some mod
 finds a missing method when the game calls it, so run this after each update of Vivecraft or LWJGL:
 
     ./gradlew assembleRelease
-    tools/check_linkage.py build/outputs/aar/Pojlib-release.aar vivecraft.jar ...
+    tools/check_linkage.py [--lwjgl 3.4.3] build/outputs/aar/Pojlib-release.aar vivecraft.jar ...
+
+The default is LWJGL 3.3.3. Minecraft 26.2 runs with 3.4.1, and newer versions with 3.4.3.
 """
+import argparse
 import io
 import json
 import struct
@@ -91,16 +94,25 @@ def exists(owner, name, descriptor, known):
 
 
 def main():
-    with zipfile.ZipFile(sys.argv[1]) as aar:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--lwjgl", default="3.3.3")
+    parser.add_argument("aar")
+    parser.add_argument("vivecraft", nargs="+")
+    arguments = parser.parse_args()
+
+    with zipfile.ZipFile(arguments.aar) as aar:
         substitutions = json.loads(aar.read("assets/mojolauncher/substitutions.json"))
         patched = aar.read(PATCHED)
     lwjgl = {}
     # The patched core comes last, so that it replaces the original
-    for jar in lwjgl_jars(substitutions, "3.3.3")[0] + [patched]:
+    jars = lwjgl_jars(substitutions, arguments.lwjgl)[0]
+    if arguments.lwjgl == "3.3.3":
+        jars.append(patched)
+    for jar in jars:
         lwjgl.update({name: (parents, members) for name, parents, members, _ in classes(jar)})
 
     failed = False
-    for path in sys.argv[2:]:
+    for path in arguments.vivecraft:
         with open(path, "rb") as file:
             vivecraft = list(classes(file.read()))
         # The game's own LWJGL comes before the one inside of Vivecraft
@@ -108,6 +120,9 @@ def main():
         known.update(lwjgl)
         missing = {}
         for name, _, _, used in vivecraft:
+            # The OpenVR module inside is for LWJGL 3.3, and QuestCraft uses OpenXR
+            if arguments.lwjgl != "3.3.3" and name.startswith("org/lwjgl/openvr/"):
+                continue
             for owner, member, descriptor in used:
                 if owner.startswith("org/lwjgl/") and not owner.startswith(IGNORED) and not exists(owner, member, descriptor, known):
                     missing.setdefault(f"{owner.replace('/', '.')}.{member}{descriptor}", []).append(name)

@@ -43,6 +43,11 @@ public class SupportedVersionsTest {
         return !version.id.startsWith("1.");
     }
 
+    /** Minecraft replaced GLFW with SDL in 26.3 */
+    private boolean usesSdl() {
+        return isYearly() && MavenCoordinate.compareVersions(version.id, "26.3") >= 0;
+    }
+
     public SupportedVersionsTest(String id) throws IOException {
         version = TestVersions.read(id);
     }
@@ -60,13 +65,13 @@ public class SupportedVersionsTest {
             assertTrue(library.url, library.url.startsWith("https://github.com/MojoLauncher/unilwjgl3-builder/"));
             lwjgl.add(library.name);
         }
-        // Vivecraft's OpenXR module is of this version
-        String lwjglVersion = isYearly() ? "3.4.1" : "3.3.3";
-        for (String name : new String[]{"lwjgl", "lwjgl-opengl", "lwjgl-stb", "lwjgl-tinyfd"}) {
+        // Vivecraft's OpenXR module is of this version or an older one
+        String lwjglVersion = usesSdl() ? "3.4.3" : isYearly() ? "3.4.1" : "3.3.3";
+        for (String name : new String[]{"lwjgl", "lwjgl-opengl", "lwjgl-stb", usesSdl() ? "lwjgl-vma" : "lwjgl-tinyfd"}) {
             assertTrue(name + " " + lwjgl, lwjgl.contains("org.lwjgl:" + name + ":" + lwjglVersion));
             assertTrue(name + " " + lwjgl, lwjgl.contains("org.lwjgl:" + name + ":" + lwjglVersion + ":natives-linux-arm64"));
         }
-        assertTrue(lwjgl.contains("org.lwjgl:lwjgl-glfw:" + lwjglVersion));
+        assertTrue(lwjgl.contains("org.lwjgl:" + (usesSdl() ? "lwjgl-sdl:" : "lwjgl-glfw:") + lwjglVersion));
         assertTrue(lwjgl.contains("org.lwjgl:lwjgl-openal:" + lwjglVersion));
     }
 
