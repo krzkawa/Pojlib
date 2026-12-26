@@ -26,7 +26,7 @@ its validation is turned on in the source.
 
 All versions from 1.19.2 to 1.21.11 did the same on a PC with their released Vivecraft builds and default mods: they opened a world, terrain, water,
 animals, signs, glass, a chest and both hands looked right in both eyes on MobileGlues, and quitting ended normally. With a simulated OpenXR headset, on desktop OpenGL,
-nine of them rendered a world in both eyes. 1.20.4 only got to its menu there, and 1.21.11 couldn't create its eye textures on that PC, although it works on a Quest 3. The buttons
+all but 1.21.11 rendered a world in both eyes, but the game crashed in the PC's window library after saving, while it was closing. 1.21.11 couldn't create its eye textures on that PC, although it works on a Quest 3. The buttons
 weren't tested in these versions, and **1.19.2 to 1.21.10 haven't been started on a headset with this engine**.
 
 The separate test app can start a version over adb, without anyone in the headset. The headset has to be unlocked:
