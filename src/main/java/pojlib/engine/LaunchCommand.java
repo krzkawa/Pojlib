@@ -54,7 +54,6 @@ public final class LaunchCommand {
         command.add("-Djdk.lang.Process.launchMechanism=FORK");
         command.add("-Djava.library.path=" + natives);
 
-        // Searched before the jars, so that Vivecraft gets the headset's OpenXR loader
         command.add("-Dorg.lwjgl.librarypath=" + natives);
         // LWJGL unpacks its other natives here. It has to be private storage, code can't be loaded from the shared one.
         command.add("-Dorg.lwjgl.system.SharedLibraryExtractPath=" + lwjglNativesDir());
@@ -64,6 +63,8 @@ public final class LaunchCommand {
         command.add("-Dorg.lwjgl.vulkan.libname=libvulkan.so");
         // Java has an older Freetype that would be found first
         command.add("-Dorg.lwjgl.freetype.libname=" + new File(nativeLibraryDir, "libfreetype.so"));
+        // Vivecraft for 26.x brings the OpenXR loader for desktop Linux, which would be found first
+        command.add("-Dorg.lwjgl.openxr.libname=" + new File(nativeLibraryDir, "libopenxr_loader.so"));
         command.add("-Dorg.lwjgl.spvc.libname=spirv-cross-c-shared");
         // There is no jemalloc for Android in the engine
         command.add("-Dorg.lwjgl.system.allocator=system");

@@ -25,7 +25,8 @@ public class Constants {
     public static final String MC_PROFILE_URL = "https://api.minecraftservices.com/minecraft/profile";
 
     public static final String MINOTAR_URL = "https://minotar.net";
-    public static final String GIT_BRANCH = "QuestCraft-6.0.1";
+    /** Where the lists of versions and mods come from. The ones of QuestCraft don't have the versions that only this engine can run. */
+    public static final String LISTS_URL = "https://raw.githubusercontent.com/krzkawa/Pojlib/refs/heads/mojolauncher-migration";
     public static String USER_HOME;
 
     public static void initConstants(Activity activity) {

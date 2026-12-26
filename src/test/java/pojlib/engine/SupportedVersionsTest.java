@@ -38,13 +38,18 @@ public class SupportedVersionsTest {
 
     private final VersionInfo version;
 
+    /** Whether the version is named after its year, like 26.2 */
+    private boolean isYearly() {
+        return !version.id.startsWith("1.");
+    }
+
     public SupportedVersionsTest(String id) throws IOException {
         version = TestVersions.read(id);
     }
 
     @Test
-    public void runsOnJava21() {
-        assertEquals(JavaRuntime.JAVA_21, JavaRuntime.select(version.javaVersion.majorVersion));
+    public void hasAJavaRuntime() {
+        assertEquals(isYearly() ? JavaRuntime.JAVA_25 : JavaRuntime.JAVA_21, JavaRuntime.select(version.javaVersion.majorVersion));
     }
 
     @Test
@@ -56,12 +61,13 @@ public class SupportedVersionsTest {
             lwjgl.add(library.name);
         }
         // Vivecraft's OpenXR module is of this version
+        String lwjglVersion = isYearly() ? "3.4.1" : "3.3.3";
         for (String name : new String[]{"lwjgl", "lwjgl-opengl", "lwjgl-stb", "lwjgl-tinyfd"}) {
-            assertTrue(name + " " + lwjgl, lwjgl.contains("org.lwjgl:" + name + ":3.3.3"));
-            assertTrue(name + " " + lwjgl, lwjgl.contains("org.lwjgl:" + name + ":3.3.3:natives-linux-arm64"));
+            assertTrue(name + " " + lwjgl, lwjgl.contains("org.lwjgl:" + name + ":" + lwjglVersion));
+            assertTrue(name + " " + lwjgl, lwjgl.contains("org.lwjgl:" + name + ":" + lwjglVersion + ":natives-linux-arm64"));
         }
-        assertTrue(lwjgl.contains("org.lwjgl:lwjgl-glfw:3.3.3"));
-        assertTrue(lwjgl.contains("org.lwjgl:lwjgl-openal:3.3.3"));
+        assertTrue(lwjgl.contains("org.lwjgl:lwjgl-glfw:" + lwjglVersion));
+        assertTrue(lwjgl.contains("org.lwjgl:lwjgl-openal:" + lwjglVersion));
     }
 
     @Test

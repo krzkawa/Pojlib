@@ -10,10 +10,14 @@ Simple Voice Chat's codecs and the narrator don't load, because their libraries 
 | --- | --- | --- | --- | --- |
 | 1.19.2, 1.19.4, 1.20.1, 1.20.4 | 17 / 3.3.1 or 3.3.2 | Java 21, LWJGL 3.3.3 | released | engine ready, offered |
 | 1.20.6 to 1.21.11 (as in `supportedVersions.json`) | 21 / 3.3.3 | Java 21, LWJGL 3.3.3 | released | engine ready, offered |
-| 26.1, 26.1.2, 26.2 | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | only an unreleased 26.2 branch | engine ready, **not offered** |
-| 26.3 | 25 / 3.4.3 | nothing | none | not supported. It uses SDL instead of GLFW, and the launcher refuses it. |
+| 26.2 | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | test build from QuestCraft's `OpenXR-26.2` branch | offered for testing, **not tried on a headset yet** |
+| 26.1.x | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | none | engine ready, **not offered** |
+| 26.3, 26.4, 26.4.1 | 25 / 3.4.3 | nothing | none | not supported. They use SDL instead of GLFW, and the launcher refuses them. |
 
-A version is only added to `supportedVersions.json` when it has a Vivecraft build and was tested on a headset.
+A version is only added to `supportedVersions.json` when it has a Vivecraft build and was tested on a headset. 26.2 is in the list of
+this branch so that it can be tested. On a PC, the real game ran with this Vivecraft, the default mods and a simulated OpenXR headset.
+
+The app reads both lists from `Constants.LISTS_URL`. Changes to them reach installed apps without an update.
 LWJGL 3.4.1 no longer has the settings of its OpenVR module, so a Vivecraft for 26.x that still uses OpenVR
 wouldn't start. The OpenXR one isn't affected. From 26.2, Minecraft can also render with Vulkan. That needs a window, so QuestCraft has to stay on OpenGL.
 
