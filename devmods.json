@@ -41,6 +41,11 @@
           "download_link": "https://cdn.modrinth.com/data/4qmvXRB9/versions/tsgt79sG/zconfig-1.0.0%2B26.x.jar"
         },
         {
+          "slug": "Ferrite-Core",
+          "version": "9.0.0-fabric",
+          "download_link": "https://cdn.modrinth.com/data/uXXizFIs/versions/d5ddUdiB/ferritecore-9.0.0-fabric.jar"
+        },
+        {
           "slug": "Modernfix-mVUS",
           "version": "5.29.1-build.2+mc26.2",
           "download_link": "https://cdn.modrinth.com/data/TjSm1wrD/versions/Z67ZNR4L/modernfix-fabric-5.29.1-build.2%2Bmc26.2.jar"
