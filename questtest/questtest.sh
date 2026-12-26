@@ -145,6 +145,8 @@ for V in $VERSIONS; do
     sh_ cat $GAME/logs/latest.log > "$D/latest.log"
     sh_ cat $FILES/latestlog.txt > "$D/launcher.log"
     $ADB logcat -d < /dev/null | grep -E "$APP|Unity|DEBUG|libc|Vivecraft|TestLaunch|AndroidRuntime" > "$D/logcat.log"
+    say "$V: voice chat codecs loaded: $(grep -h 'Redirecting library load' "$D/launcher.log" "$D/logcat.log" | grep -oE 'lib[a-z]+4j\.so$' | sort -u | tr '\n' ' ')"
+    grep -hE "Failed to validate (Opus|RNNoise|Speex|LAME)|libm.so.6|Failed to load library flite|narrator can.t speak" "$D/latest.log" "$D/launcher.log" | sort -u | head -6 | tee -a "$OUT/summary.txt"
     grep -hE "SIG[A-Z]+|Game crashed|TestLaunch: FAILED|Fatal signal" "$D/logcat.log" "$D/launcher.log" | head -5 | tee -a "$OUT/summary.txt"
     say "$V: battery $(battery)%"
     if locked; then say "The headset has locked itself, stopping"; break; fi
