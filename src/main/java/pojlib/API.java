@@ -13,10 +13,12 @@ import org.lwjgl.glfw.CallbackBridge;
 
 import pojlib.account.MinecraftAccount;
 import pojlib.account.OfflineAccounts;
+import pojlib.install.ModUpdater;
 import pojlib.util.FileUtil;
 import pojlib.util.GsonUtils;
 import pojlib.util.JREUtils;
 import pojlib.util.Logger;
+import pojlib.util.WorldBackups;
 import pojlib.util.download.DownloadManager;
 import pojlib.util.download.DownloadUtils;
 import pojlib.util.json.MinecraftInstances;
@@ -128,6 +130,83 @@ public class API {
         return InstanceHandler.removeExtraProject(instances, instance, name);
     }
 
+    /**
+     * Turn a mod or resource pack off without deleting it, or on again
+     *
+     * @param instances Acquired from {@link API#loadAll()}
+     * @param instance Acquired from {@link API#load(MinecraftInstances, String)}
+     * @param name Project name
+     * @return False if it's a core mod, which has to stay on
+     */
+    public static boolean setModEnabled(MinecraftInstances instances, MinecraftInstances.Instance instance, String name, boolean enabled) {
+        return InstanceHandler.setModEnabled(instances, instance, name, enabled);
+    }
+
+    /**
+     * Update the mods and resource packs that the player added from Modrinth. Takes a while, don't call it on the UI thread
+     *
+     * @param instances Acquired from {@link API#loadAll()}
+     * @param instance Acquired from {@link API#load(MinecraftInstances, String)}
+     * @return A message for the player about what was done
+     */
+    public static String updateAddedMods(Activity activity, MinecraftInstances instances, MinecraftInstances.Instance instance) {
+        if (!hasConnection(activity)) {
+            return "Updating mods needs an internet connection.";
+        }
+        try {
+            return new ModUpdater(instance).update().describe();
+        } finally {
+            GsonUtils.objectToJsonFile(Constants.USER_HOME + "/instances.json", instances);
+            // The launcher keeps the Play button disabled until the downloads are done
+            DownloadManager.reset();
+        }
+    }
+
+    /**
+     * Copy an instance with its worlds, mods and settings. Takes a while, don't call it on the UI thread
+     *
+     * @param instances Acquired from {@link API#loadAll()}
+     * @param instance Acquired from {@link API#load(MinecraftInstances, String)}
+     * @return A message for the player about what was done
+     */
+    public static String copyInstance(MinecraftInstances instances, MinecraftInstances.Instance instance) {
+        try {
+            return "Created \"" + InstanceHandler.copy(instances, instance).instanceName + "\".";
+        } catch (IOException e) {
+            Logger.getInstance().appendToLog("Couldn't copy " + instance.instanceName + ": " + e);
+            return "Couldn't copy the instance. " + e.getMessage();
+        }
+    }
+
+    private static WorldBackups worldBackups(MinecraftInstances.Instance instance) {
+        return new WorldBackups(new File(instance.gameDir), new File(Constants.USER_HOME));
+    }
+
+    /**
+     * The backups of the worlds of an instance, the newest first. {@link API#prelaunch} makes them.
+     *
+     * @param instance Acquired from {@link API#load(MinecraftInstances, String)}
+     */
+    public static WorldBackups.Backup[] getWorldBackups(MinecraftInstances.Instance instance) {
+        return worldBackups(instance).all();
+    }
+
+    /**
+     * Restore a backup as a world of its own, next to the current one. Takes a while, don't call it on the UI thread
+     *
+     * @param instance Acquired from {@link API#load(MinecraftInstances, String)}
+     * @param backup Acquired from {@link API#getWorldBackups(MinecraftInstances.Instance)}
+     * @return A message for the player about what was done
+     */
+    public static String restoreWorldBackup(MinecraftInstances.Instance instance, WorldBackups.Backup backup) {
+        try {
+            return "Restored as \"" + worldBackups(instance).restore(backup) + "\". Your current world wasn't changed.";
+        } catch (IOException e) {
+            Logger.getInstance().appendToLog("Couldn't restore " + backup.path + ": " + e);
+            return "Couldn't restore the backup. " + e.getMessage();
+        }
+    }
+
     public static String[] getQCSupportedVersions(Activity ctx) {
         return APIHandler.getQCSupportedVersions(ctx);
     }
@@ -229,6 +308,12 @@ public class API {
         }
 
         MinecraftInstances.CheckVivecraftConfig(instance);
+        try {
+            worldBackups(instance).backUpChanged();
+        } catch (RuntimeException e) {
+            // Playing is more important
+            Logger.getInstance().appendToLog("Couldn't back up the worlds: " + e);
+        }
         return true;
     }
 

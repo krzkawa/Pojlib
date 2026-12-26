@@ -4,6 +4,8 @@ import android.app.Activity;
 
 import com.google.common.collect.Lists;
 
+import org.apache.commons.io.FileUtils;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
@@ -11,12 +13,10 @@ import java.nio.file.FileVisitor;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -25,14 +25,15 @@ import pojlib.engine.GameInstaller;
 import pojlib.install.FabricMeta;
 import pojlib.install.Installer;
 import pojlib.install.MinecraftMeta;
+import pojlib.install.Modpack;
 import pojlib.install.QuiltMeta;
 import pojlib.install.VersionInfo;
 import pojlib.util.Constants;
 import pojlib.util.FileUtil;
+import pojlib.util.WorldBackups;
 import pojlib.util.VLoader;
 import pojlib.util.download.DownloadManager;
 import pojlib.util.json.MinecraftInstances;
-import pojlib.util.json.ModsJson;
 import pojlib.util.json.ProjectInfo;
 import pojlib.util.GsonUtils;
 import pojlib.util.JREUtils;
@@ -61,53 +62,14 @@ public class InstanceHandler {
                 instance.extProjects = new ProjectInfo[0];
             }
             ArrayList<ProjectInfo> mods = Lists.newArrayList(instance.extProjects);
-            for (ModrinthIndexJson.ModpackFile file : index.files) {
-                if (file.path.contains("mods")) {
-                    ProjectInfo info = new ProjectInfo();
-                    info.slug = file.path
-                            .replaceAll(".*/", "")
-                            .replaceAll("\\..*", "");
-                    info.version = "1.0.0";
-                    info.download_link = file.downloads[0];
-                    info.type = "mod";
-                    if(isCoreMod(instance, info)) {
-                        continue;
-                    }
-
-                    mods.add(info);
-                }
-            }
+            mods.addAll(Modpack.mods(index, instance.listedCoreMods()));
             instance.extProjects = mods.toArray(new ProjectInfo[0]);
             try {
-                Files.walkFileTree(Paths.get(setupFile + "/overrides"), new FileVisitor<Path>() {
-                    @Override
-                    public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
-                        return FileVisitResult.CONTINUE;
-                    }
-
-                    @Override
-                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                        String filtered = file.toString().replaceAll(setupFile.getAbsolutePath() + "/overrides/", "");
-                        File newFile = new File(setupFile.getParentFile().getAbsolutePath() + "/" + filtered);
-                        newFile.getParentFile().mkdirs();
-
-                        Files.copy(file, newFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                        return FileVisitResult.CONTINUE;
-                    }
-
-                    @Override
-                    public FileVisitResult visitFileFailed(Path file, IOException exc) throws IOException {
-                        return FileVisitResult.CONTINUE;
-                    }
-
-                    @Override
-                    public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
-                        return FileVisitResult.CONTINUE;
-                    }
-                });
+                Modpack.copyOverrides(setupFile, new File(instance.gameDir));
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }
+            Modpack.downloadOtherFiles(index, new File(instance.gameDir));
             instance.updateMods(instances);
             GsonUtils.objectToJsonFile(userHome + "/instances.json", instances);
         });
@@ -259,34 +221,86 @@ public class InstanceHandler {
     }
 
     private static boolean isCoreMod(MinecraftInstances.Instance instance, ProjectInfo oldInfo) {
-        // Check if its a coremod
-        ModsJson oldMods = instance.parseModsJson(Constants.USER_HOME + "/mods.json");
-        if(oldMods != null) {
-            Optional<ModsJson.Version> ver = Arrays.stream(oldMods.versions).filter((v) -> v.name.equals(instance.versionName)).findFirst();
-            if(ver.isPresent()) {
-                ModsJson.Version version = ver.get();
-                Optional<ProjectInfo> info = Arrays.stream(version.coreMods).filter((mod) -> mod.slug.equals(oldInfo.slug)).findFirst();
-                return info.isPresent();
-            }
+        return instance.listedCoreMods().stream().anyMatch((mod) -> mod.slug.equals(oldInfo.slug));
+    }
+
+    /**
+     * Turn a mod off without deleting it, or on again. The loader ignores files that don't end with .jar.
+     *
+     * @return false if it's a core mod or the file couldn't be renamed
+     */
+    public static boolean setModEnabled(MinecraftInstances instances, MinecraftInstances.Instance instance, String name, boolean enabled) {
+        ProjectInfo info = Arrays.stream(instance.toArray()).filter(mod -> mod.slug.equalsIgnoreCase(name)).findFirst().orElse(null);
+        if(info == null || isCoreMod(instance, info)) {
+            return false;
+        }
+        if(info.disabled != enabled) {
+            return true;
         }
 
-        return false;
+        File before = info.file(instance.gameDir);
+        info.disabled = !enabled;
+        File after = info.file(instance.gameDir);
+        // A mod that isn't downloaded yet gets the right name later
+        if(before.exists()) {
+            after.delete();
+            if(!before.renameTo(after)) {
+                info.disabled = enabled;
+                Logger.getInstance().appendToLog("Couldn't rename " + before);
+                return false;
+            }
+        }
+        GsonUtils.objectToJsonFile(Constants.USER_HOME + "/instances.json", instances);
+        return true;
+    }
+
+    static File instanceDir(String instanceName) {
+        return new File(Constants.USER_HOME + "/instances/" + instanceName.toLowerCase(Locale.ROOT).replaceAll(" ", "_"));
+    }
+
+    /** Copies an instance with its worlds, mods and settings, and adds the copy to the list */
+    public static MinecraftInstances.Instance copy(MinecraftInstances instances, MinecraftInstances.Instance instance) throws IOException {
+        String name = instance.instanceName + " copy";
+        for(int number = 2; instances.load(name) != null || instanceDir(name).exists(); number++) {
+            name = instance.instanceName + " copy " + number;
+        }
+
+        File source = new File(instance.gameDir);
+        File target = instanceDir(name);
+        long size = FileUtils.sizeOfDirectory(source);
+        if(source.getUsableSpace() - size < WorldBackups.RESERVED_SPACE) {
+            throw new IOException("There isn't enough free space for a copy. It needs " + size / 1_000_000 + " MB.");
+        }
+        try {
+            // Logs only tell what happened in the original
+            File logs = new File(source, "logs");
+            File crashReports = new File(source, "crash-reports");
+            FileUtils.copyDirectory(source, target, file -> !file.equals(logs) && !file.equals(crashReports));
+        } catch (IOException e) {
+            FileUtils.deleteQuietly(target);
+            throw e;
+        }
+
+        MinecraftInstances.Instance copy = GsonUtils.GLOBAL_GSON.fromJson(GsonUtils.GLOBAL_GSON.toJson(instance), MinecraftInstances.Instance.class);
+        copy.instanceName = name;
+        copy.gameDir = target.getPath();
+        ArrayList<MinecraftInstances.Instance> list = Lists.newArrayList(instances.instances);
+        list.add(copy);
+        instances.instances = list.toArray(new MinecraftInstances.Instance[0]);
+        GsonUtils.objectToJsonFile(Constants.USER_HOME + "/instances.json", instances);
+        return copy;
     }
 
     public static boolean removeExtraProject(MinecraftInstances instances, MinecraftInstances.Instance instance, String name) {
         ProjectInfo oldInfo = Arrays.stream(instance.toArray()).filter(info -> info.slug.equalsIgnoreCase(name)).findFirst().orElse(null);
 
         if(oldInfo != null) {
-            boolean isMod = oldInfo.type.equals("mod");
-            boolean legacyMod = oldInfo.fileName == null;
-
             if(isCoreMod(instance, oldInfo)) {
                 return false;
             }
 
             // Delete the mod
-            File modFile = new File(instance.gameDir + (isMod ? "/mods/" : "/resourcepacks/") + (legacyMod ? oldInfo.slug : oldInfo.fileName) + (isMod ? ".jar" : ".zip"));
-            modFile.delete();
+            oldInfo.file(instance.gameDir).delete();
 
             ArrayList<ProjectInfo> mods = Lists.newArrayList(instance.extProjects);
             mods.remove(oldInfo);
