@@ -2,6 +2,7 @@ package pojlib.engine;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -31,6 +32,21 @@ public final class LaunchCommand {
     public long initialMemoryMB;
     public long maximumMemoryMB;
 
+    /**
+     * The game gives its server, world generation and chunk threads a low priority, which Java ignores by default.
+     * With VR they take the cores from the render thread while a world loads. Android lets an app lower a priority.
+     * Java would also raise the high ones above the render thread, so those are set to the normal value.
+     */
+    private static List<String> threadPriorities() {
+        return Arrays.asList(
+                "-XX:ThreadPriorityPolicy=1",
+                "-XX:JavaPriority1_To_OSPriority=10", "-XX:JavaPriority2_To_OSPriority=10",
+                "-XX:JavaPriority3_To_OSPriority=10", "-XX:JavaPriority4_To_OSPriority=5",
+                "-XX:JavaPriority6_To_OSPriority=0", "-XX:JavaPriority7_To_OSPriority=0",
+                "-XX:JavaPriority8_To_OSPriority=0", "-XX:JavaPriority9_To_OSPriority=0",
+                "-XX:JavaPriority10_To_OSPriority=0");
+    }
+
     /** @return the options in the form that JNI_CreateJavaVM takes, where each one is a single string */
     public List<String> jvmOptions() {
         String natives = nativeLibraryDir.getAbsolutePath();
@@ -41,6 +57,7 @@ public final class LaunchCommand {
         command.addAll(runtime.gcArguments());
         // Android may hide cores that are asleep from the JVM
         command.add("-XX:ActiveProcessorCount=" + processorCount);
+        command.addAll(threadPriorities());
         command.add("-XX:ErrorFile=" + crashReportDir() + "/hs_err_pid%p.log");
 
         command.add("-Djava.home=" + runtime.home(privateRoot));

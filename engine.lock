@@ -5,7 +5,7 @@
 ce45dfe33fffba7cba1965d445be5c6c0dfd086f528caa6a74e9273a35cf8236 https://raw.githubusercontent.com/MojoLauncher/MojoLauncher/a7593f3ce1bdd8a2d0c820b59f9c7ee2f2713fc7/app_mojo/libs/shaderc.aar
 eeee697bf6954c2f1df27e1fa4d9acc87e9ce51c249b659b14db8cf6a431d4e2 https://raw.githubusercontent.com/MojoLauncher/MojoLauncher/a7593f3ce1bdd8a2d0c820b59f9c7ee2f2713fc7/app_mojo/libs/spvc.aar
 5a871ddecaf88f5a7c7c42047f12c1a25e2b37502fde81f6cf3ca34628de811e https://jitpack.io/com/github/MojoLauncher/alsoft-android-aar/f369161d5f/alsoft-android-aar-f369161d5f.aar
-# QuestCraft's renderer isn't part of MojoLauncher. MobileGlues has no build of its own that is a plain library.
-08e901726be96558c3193ec61aad1d0543c7fb237fcbe5a553e4ac8e07f17612 https://raw.githubusercontent.com/AngelAuraMC/Amethyst-Android/9423d6054115767b56de7ed0b83ed18fc1eba3c2/app_pojavlauncher/libs/MobileGlues-release.aar
+# QuestCraft's renderer isn't part of MojoLauncher. It's built with engine/mobileglues/build.sh.
+ff3672c2cb4522967368cb2ef9550a85bb32cc4f975d675204beb1b80ab16f95 https://raw.githubusercontent.com/krzkawa/Pojlib/92350efd16d8fe18293f69301ca369c9ddffe168/mobileglues/libmobileglues.so
 # Gets the method that Vivecraft needs added, see addVivecraftMethod in build.gradle
 da712e543653092934105582a894969b5a10a6eafc50d7e77fce9af667204a19 https://github.com/MojoLauncher/unilwjgl3-builder/releases/download/v3.3.3-r6/lwjgl-3.3.3.jar

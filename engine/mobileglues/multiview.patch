@@ -1,0 +1,181 @@
+diff --git a/MobileGlues-cpp/gl/framebuffer.cpp b/MobileGlues-cpp/gl/framebuffer.cpp
+index 320edc1..ba39a83 100644
+--- a/MobileGlues-cpp/gl/framebuffer.cpp
++++ b/MobileGlues-cpp/gl/framebuffer.cpp
+@@ -286,6 +286,9 @@ void reattach(GLenum target, GLenum attachment, const attachment_t& a) {
+     case attach_kind_t::Renderbuffer:
+         GLES.glFramebufferRenderbuffer(target, attachment, a.textarget, a.texture);
+         break;
++    case attach_kind_t::Multiview:
++        GLES.glFramebufferTextureMultiviewOVR(target, attachment, a.texture, a.level, a.layer, a.views);
++        break;
+     case attach_kind_t::None:
+         // Never reached: the caller checks for it, because "re-attach nothing" is
+         // a detach and that was the bug.
+@@ -311,6 +314,14 @@ void glFramebufferTextureLayer(GLenum target, GLenum attachment, GLuint texture,
+     update_attachment(target, attachment, {attach_kind_t::TextureLayer, 0, texture, level, layer});
+     GLES.glFramebufferTextureLayer(target, attachment, texture, level, layer);
+ }
++// Only advertised when the driver has it, see InitGLESCapabilities.
++void glFramebufferTextureMultiviewOVR(GLenum target, GLenum attachment, GLuint texture, GLint level,
++                                      GLint baseViewIndex, GLsizei numViews) {
++    if (!g_gles_caps.OVR_multiview2) return;
++    update_attachment(target, attachment,
++                      {attach_kind_t::Multiview, 0, texture, level, baseViewIndex, numViews});
++    GLES.glFramebufferTextureMultiviewOVR(target, attachment, texture, level, baseViewIndex, numViews);
++}
+ void glFramebufferRenderbuffer(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer) {
+     update_attachment(target, attachment, {attach_kind_t::Renderbuffer, renderbuffertarget, renderbuffer, 0, 0});
+     GLES.glFramebufferRenderbuffer(target, attachment, renderbuffertarget, renderbuffer);
+diff --git a/MobileGlues-cpp/gl/framebuffer.h b/MobileGlues-cpp/gl/framebuffer.h
+index a25712d..ed1d8c5 100644
+--- a/MobileGlues-cpp/gl/framebuffer.h
++++ b/MobileGlues-cpp/gl/framebuffer.h
+@@ -26,6 +26,7 @@ enum class attach_kind_t : unsigned char {
+     TextureLayer,  // glFramebufferTextureLayer
+     TextureAll,    // glFramebufferTexture (whole, possibly layered, texture)
+     Renderbuffer,  // glFramebufferRenderbuffer
++    Multiview,     // glFramebufferTextureMultiviewOVR
+ };
+ 
+ struct attachment_t {
+@@ -33,7 +34,8 @@ struct attachment_t {
+     GLenum textarget = 0; // Texture2D: the face or target. Renderbuffer: GL_RENDERBUFFER.
+     GLuint texture = 0;   // texture name, or renderbuffer name when kind is Renderbuffer
+     GLint level = 0;
+-    GLint layer = 0; // TextureLayer only
++    GLint layer = 0; // TextureLayer, or the first view of Multiview
++    GLsizei views = 0; // Multiview only
+ };
+ struct framebuffer_t {
+     bool initialized = false;
+@@ -69,6 +71,8 @@ extern "C"
+     GLAPI GLAPIENTRY void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture,
+                                                  GLint level);
+     GLAPI GLAPIENTRY void glFramebufferTexture(GLenum target, GLenum attachment, GLuint texture, GLint level);
++    GLAPI GLAPIENTRY void glFramebufferTextureMultiviewOVR(GLenum target, GLenum attachment, GLuint texture, GLint level,
++                                                           GLint baseViewIndex, GLsizei numViews);
+     GLAPI GLAPIENTRY void glFramebufferTextureLayer(GLenum target, GLenum attachment, GLuint texture, GLint level,
+                                                     GLint layer);
+     GLAPI GLAPIENTRY void glFramebufferRenderbuffer(GLenum target, GLenum attachment, GLenum renderbuffertarget,
+diff --git a/MobileGlues-cpp/gl/gl_stub.cpp b/MobileGlues-cpp/gl/gl_stub.cpp
+index 73aa3e9..960b502 100644
+--- a/MobileGlues-cpp/gl/gl_stub.cpp
++++ b/MobileGlues-cpp/gl/gl_stub.cpp
+@@ -2363,7 +2363,6 @@ STUB_FUNCTION_HEAD(void, glVideoCaptureStreamParameterivNV, GLuint video_capture
+ STUB_FUNCTION_HEAD(void, glVideoCaptureStreamParameterfvNV, GLuint video_capture_slot, GLuint stream, GLenum pname, const GLfloat* params); STUB_FUNCTION_END_NO_RETURN(void, glVideoCaptureStreamParameterfvNV,video_capture_slot,stream,pname,params)
+ STUB_FUNCTION_HEAD(void, glVideoCaptureStreamParameterdvNV, GLuint video_capture_slot, GLuint stream, GLenum pname, const GLdouble* params); STUB_FUNCTION_END_NO_RETURN(void, glVideoCaptureStreamParameterdvNV,video_capture_slot,stream,pname,params)
+ STUB_FUNCTION_HEAD(void, glViewportSwizzleNV, GLuint index, GLenum swizzlex, GLenum swizzley, GLenum swizzlez, GLenum swizzlew); STUB_FUNCTION_END_NO_RETURN(void, glViewportSwizzleNV,index,swizzlex,swizzley,swizzlez,swizzlew)
+-STUB_FUNCTION_HEAD(void, glFramebufferTextureMultiviewOVR, GLenum target, GLenum attachment, GLuint texture, GLint level, GLint baseViewIndex, GLsizei numViews); STUB_FUNCTION_END_NO_RETURN(void, glFramebufferTextureMultiviewOVR,target,attachment,texture,level,baseViewIndex,numViews)
+ STUB_FUNCTION_HEAD(void, glHintPGI, GLenum target, GLint mode); STUB_FUNCTION_END_NO_RETURN(void, glHintPGI,target,mode)
+ STUB_FUNCTION_HEAD(void, glDetailTexFuncSGIS, GLenum target, GLsizei n, const GLfloat* points); STUB_FUNCTION_END_NO_RETURN(void, glDetailTexFuncSGIS,target,n,points)
+ STUB_FUNCTION_HEAD(void, glGetDetailTexFuncSGIS, GLenum target, GLfloat* points); STUB_FUNCTION_END_NO_RETURN(void, glGetDetailTexFuncSGIS,target,points)
+diff --git a/MobileGlues-cpp/gl/glsl/glsl_for_es.cpp b/MobileGlues-cpp/gl/glsl/glsl_for_es.cpp
+index 659b5ac..d9721b5 100644
+--- a/MobileGlues-cpp/gl/glsl/glsl_for_es.cpp
++++ b/MobileGlues-cpp/gl/glsl/glsl_for_es.cpp
+@@ -677,7 +677,17 @@ static bool spvc_ok(spvc_context context, spvc_result res, const char* what) {
+     return false;
+ }
+ 
+-std::string spirv_to_essl(std::vector<unsigned int> spirv, uint essl_version, int& errc) {
++// SPIR-V has no place for "layout(num_views = N) in;", it is set where the shader is used. SPIRV-Cross writes it back
++// when it is told the number.
++static uint get_num_views(const std::string& glsl) {
++    static const std::regex pattern(R"(layout\s*\(\s*num_views\s*=\s*(\d+)\s*\)\s*in\s*;)");
++    std::smatch match;
++    return glsl.find("num_views") != std::string::npos && std::regex_search(glsl, match, pattern)
++               ? static_cast<uint>(std::stoul(std::string(match[1])))
++               : 0;
++}
++
++std::string spirv_to_essl(std::vector<unsigned int> spirv, uint essl_version, uint num_views, int& errc) {
+     spvc_parsed_ir ir = nullptr;
+     spvc_compiler compiler_glsl = nullptr;
+     spvc_compiler_options options = nullptr;
+@@ -725,6 +735,9 @@ std::string spirv_to_essl(std::vector<unsigned int> spirv, uint essl_version, in
+                  "spvc_compiler_options_set_uint") ||
+         !spvc_ok(context, spvc_compiler_options_set_bool(options, SPVC_COMPILER_OPTION_GLSL_ES, SPVC_TRUE),
+                  "spvc_compiler_options_set_bool") ||
++        !spvc_ok(context,
++                 spvc_compiler_options_set_uint(options, SPVC_COMPILER_OPTION_GLSL_OVR_MULTIVIEW_VIEW_COUNT, num_views),
++                 "spvc_compiler_options_set_uint") ||
+         !spvc_ok(context, spvc_compiler_install_compiler_options(compiler_glsl, options),
+                  "spvc_compiler_install_compiler_options")) {
+         errc = -1;
+@@ -759,7 +772,7 @@ std::string GLSLtoGLSLES_2(const char* glsl_code, GLenum glsl_type, uint essl_ve
+         return "";
+     }
+     errc = 0;
+-    std::string essl = spirv_to_essl(spirv_code, essl_version, errc);
++    std::string essl = spirv_to_essl(spirv_code, essl_version, get_num_views(correct_glsl_str), errc);
+     if (errc != 0) {
+         return_code = -2;
+         return "";
+diff --git a/MobileGlues-cpp/gles/gles.h b/MobileGlues-cpp/gles/gles.h
+index 2cf6905..766320b 100644
+--- a/MobileGlues-cpp/gles/gles.h
++++ b/MobileGlues-cpp/gles/gles.h
+@@ -228,6 +228,8 @@ extern "C"
+                     GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter)
+     GL_FUNC_TYPEDEF(void, glRenderbufferStorageMultisample, GLenum target, GLsizei samples, GLenum internalformat,
+                     GLsizei width, GLsizei height)
++    GL_FUNC_TYPEDEF(void, glFramebufferTextureMultiviewOVR, GLenum target, GLenum attachment, GLuint texture, GLint level,
++                    GLint baseViewIndex, GLsizei numViews);
+     GL_FUNC_TYPEDEF(void, glFramebufferTextureLayer, GLenum target, GLenum attachment, GLuint texture, GLint level,
+                     GLint layer)
+     GL_FUNC_TYPEDEF(void, glFlushMappedBufferRange, GLenum target, GLintptr offset, GLsizeiptr length)
+@@ -654,6 +656,7 @@ extern "C"
+         GL_FUNC_DECL(glBlitFramebuffer)
+         GL_FUNC_DECL(glRenderbufferStorageMultisample)
+         GL_FUNC_DECL(glFramebufferTextureLayer)
++        GL_FUNC_DECL(glFramebufferTextureMultiviewOVR)
+         GL_FUNC_DECL(glFlushMappedBufferRange)
+         GL_FUNC_DECL(glBindVertexArray)
+         GL_FUNC_DECL(glDeleteVertexArrays)
+diff --git a/MobileGlues-cpp/gles/loader.cpp b/MobileGlues-cpp/gles/loader.cpp
+index ccc8e22..2d6aea8 100644
+--- a/MobileGlues-cpp/gles/loader.cpp
++++ b/MobileGlues-cpp/gles/loader.cpp
+@@ -263,6 +263,8 @@ void InitGLESCapabilities() {
+                 g_gles_caps.GL_EXT_multisample_compatibility = 1;
+             } else if (strcmp(extension, "GL_EXT_clip_cull_distance") == 0) {
+                 g_gles_caps.GL_EXT_clip_cull_distance = 1;
++            } else if (strcmp(extension, "GL_OVR_multiview2") == 0) {
++                g_gles_caps.OVR_multiview2 = 1;
+             } else if (strcmp(extension, "GL_EXT_depth_clamp") == 0) {
+                 g_gles_caps.GL_EXT_depth_clamp = 1;
+             } else if (strcmp(extension, "GL_EXT_sRGB_write_control") == 0) {
+@@ -294,6 +296,12 @@ void InitGLESCapabilities() {
+         AppendExtension("GL_EXT_clip_cull_distance");
+     }
+ 
++    // The function of GL_OVR_multiview is the one that both use, and shader translation keeps num_views.
++    if (g_gles_caps.OVR_multiview2) {
++        AppendExtension("GL_OVR_multiview");
++        AppendExtension("GL_OVR_multiview2");
++    }
++
+     if (g_gles_caps.GL_EXT_disjoint_timer_query && global_settings.ext_timer_query) {
+         AppendExtension("GL_ARB_timer_query");
+         AppendExtension("GL_EXT_timer_query");
+@@ -496,6 +504,7 @@ void init_target_gles() {
+     INIT_GLES_FUNC(glBlitFramebuffer)
+     INIT_GLES_FUNC(glRenderbufferStorageMultisample)
+     INIT_GLES_FUNC(glFramebufferTextureLayer)
++    INIT_GLES_FUNC(glFramebufferTextureMultiviewOVR)
+     INIT_GLES_FUNC(glFlushMappedBufferRange)
+     INIT_GLES_FUNC(glBindVertexArray)
+     INIT_GLES_FUNC(glDeleteVertexArrays)
+diff --git a/MobileGlues-cpp/gles/loader.h b/MobileGlues-cpp/gles/loader.h
+index dd503cc..25b7ee1 100644
+--- a/MobileGlues-cpp/gles/loader.h
++++ b/MobileGlues-cpp/gles/loader.h
+@@ -209,6 +209,7 @@ extern "C"
+         // cannot tell "the driver really supports this" from "the driver will
+         // reject it", and glEnable behaves differently from device to device.
+         int GL_EXT_multisample_compatibility; // GL_MULTISAMPLE, GL_SAMPLE_ALPHA_TO_ONE
++        int OVR_multiview2;                  // the GL_ name is a macro in glext.h. Implies GL_OVR_multiview
+         int GL_EXT_clip_cull_distance;       // GL_CLIP_DISTANCE0..7
+         int GL_EXT_depth_clamp;              // GL_DEPTH_CLAMP
+         int GL_EXT_sRGB_write_control;       // GL_FRAMEBUFFER_SRGB

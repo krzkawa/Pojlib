@@ -87,10 +87,10 @@ def unpackEngine = tasks.register("unpackEngine", Sync) {
     from("$engineDownloads/substitutions.json") {
         into("assets/mojolauncher")
     }
-    from("$engineDownloads/libfreetype.so") {
+    from(["$engineDownloads/libfreetype.so", "$engineDownloads/libmobileglues.so"]) {
         into("jniLibs/arm64-v8a")
     }
-    ["shaderc", "spvc", "alsoft-android-aar-f369161d5f", "MobileGlues-release"].each { library ->
+    ["shaderc", "spvc", "alsoft-android-aar-f369161d5f"].each { library ->
         from({ zipTree("$engineDownloads/${library}.aar") }) {
             include("jni/arm64-v8a/*.so")
             // The NDK that builds this project has its own

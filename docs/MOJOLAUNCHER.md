@@ -12,7 +12,7 @@ maintained launcher that grew out of PojavLauncher. This page is about how the t
 | The rest of MojoLauncher's Java API that native code calls | QuestCraft | `src/main/java/git/artdeell/mojo` |
 | LWJGL 3.3.3 and 3.4.1 | [unilwjgl3-builder](https://github.com/MojoLauncher/unilwjgl3-builder), as listed in `substitutions.json` | downloaded on the headset |
 | `substitutions.json`, FreeType, shaderc, SPIRV-Cross, OpenAL | MojoLauncher's binaries | downloaded by the build, see `engine.lock` |
-| MobileGlues, the renderer | the copy in Amethyst-Android | downloaded by the build, see `engine.lock` |
+| MobileGlues 2.0.1, the renderer | its repository, with a patch | downloaded by the build, see `engine.lock` |
 | Java 21 and 25 | [jre-download](https://github.com/MojoLauncher/jre-download) | downloaded on the headset, see `JavaRuntime` |
 | OpenXR handles (`libvloader`, `libqcxr`) | QuestCraft | `src/main/jni/questcraft` |
 | Version selection, installation, launch arguments | QuestCraft | `src/main/java/pojlib/engine` |
@@ -51,6 +51,11 @@ signatures, so the engine can change without the Unity project noticing.
 - **The game waits for the lobby.** An app can only have one OpenXR instance. Vivecraft calls `VLoader.setupAndroid` before it
   creates its own, which sets `API.gameReady` and returns when the lobby has set `API.lobbyClosed`, or after 10 seconds.
   Released versions of Vivecraft also wait for a fixed time, but the one for 26.2 doesn't and failed with `XR_ERROR_LIMIT_REACHED`.
+- **MobileGlues gets multiview.** The Vivecraft for 26.2 draws both eyes in one pass with `GL_OVR_multiview2`, which saves
+  processor time. MobileGlues had an empty function for it. `engine/mobileglues/multiview.patch` passes it on to the driver
+  and keeps `num_views` in translated shaders, `engine/mobileglues/build.sh` builds the library.
+- **Java thread priorities are on.** The game gives its server, world generation and chunk threads a low priority, which
+  Java ignores on Linux by default. They took the cores from the render thread while a world loaded.
 - **LWJGL 3.3.3 gets one more method.** Vivecraft was compiled against QuestCraft's old fork of LWJGL, whose `MemoryUtil`
   has a `memCopy(long, long, int)`. All OpenXR structs of Vivecraft use it and MojoLauncher's build doesn't have it, so VR
   didn't start. The Gradle task `addVivecraftMethod` adds it to the jar that is pinned in `engine.lock`, and
