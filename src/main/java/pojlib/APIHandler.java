@@ -49,6 +49,8 @@ public class APIHandler {
     public static String getRaw(String url) {
         try {
             HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(30000);
             InputStream inputStream = conn.getInputStream();
             String data = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8)).lines().collect(Collectors.joining("\n"));
             inputStream.close();

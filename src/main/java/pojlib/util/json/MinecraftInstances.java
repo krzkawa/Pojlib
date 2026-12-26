@@ -41,14 +41,11 @@ public class MinecraftInstances {
 
     public static void CheckVivecraftConfig(MinecraftInstances.Instance instance) {
         File config = new File(instance.gameDir + "/config/vivecraft-client-config.json");
-        if (!config.exists()) {
-            Logger.getInstance().appendToLog("Vivecraft config not found, skipping modification");
-            return;
-        }
-
         try {
             Logger.getInstance().appendToLog("Modifying Vivecraft config for QuestCraft");
             JsonObject obj = GsonUtils.jsonFileToObject(config.getAbsolutePath(), JsonObject.class);
+            // Without a config some versions of Vivecraft start with VR turned off. Settings that aren't in it get their default.
+            if (obj == null) obj = new JsonObject();
 
             obj.addProperty("stereoProviderPluginID", "OPENXR");
             obj.addProperty("alwaysShowUpdates", "false");

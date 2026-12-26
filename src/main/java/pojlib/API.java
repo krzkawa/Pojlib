@@ -24,7 +24,6 @@ import pojlib.util.Constants;
 import pojlib.account.LoginHelper;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.IOException;
@@ -208,13 +207,13 @@ public class API {
         gameReady = false;
         lobbyClosed = false;
         boolean online = hasConnection(activity);
-        if (online) {
-            instance.updateMods(instances);
-        } else {
-            Logger.getInstance().appendToLog("Skipping most prelaunch checks due to no WiFi connection.");
-        }
 
         try {
+            if (online) {
+                instance.updateMods(instances);
+            } else {
+                Logger.getInstance().appendToLog("Skipping most prelaunch checks due to no WiFi connection.");
+            }
             if (!JREUtils.prelaunchCheck(activity, instance, online)) {
                 Logger.getInstance().appendToLog("JVM is not properly installed! " + (online ? "Reinstalling it didn't help." : "Please connect to WiFi to install it!"));
                 return false;
@@ -224,8 +223,10 @@ public class API {
         } catch (Throwable e) {
             Logger.getInstance().appendToLog("WARN! Instance launch failed! " + e);
             return false;
+        } finally {
+            // The launcher keeps the Play button disabled until the downloads are done
+            DownloadManager.reset();
         }
-        DownloadManager.reset();
 
         MinecraftInstances.CheckVivecraftConfig(instance);
         return true;
@@ -360,6 +361,8 @@ public class API {
             try {
                 URL url = new URL("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json");
                 HttpURLConnection conn = (HttpURLConnection)url.openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
                 conn.connect();
                 conn.disconnect();
                 hasWifi = true;
@@ -386,8 +389,8 @@ public class API {
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                    installSave(instance, file);
-                    Files.delete(file);
+                    // A file that couldn't be installed may be the player's only copy of a world
+                    if (tryInstallSave(instance, file)) Files.delete(file);
                     return FileVisitResult.CONTINUE;
                 }
 
@@ -422,17 +425,9 @@ public class API {
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                    try(FileInputStream reader = new FileInputStream(file.toFile())) {
-                        ZipEntry entry = new ZipEntry(file.toString()
-                                .replace(instance.gameDir + "/saves", ""));
-                        out.putNextEntry(entry);
-                        int i = reader.read();
-                        while(i > 0) {
-                            out.write(i);
-                            i = reader.read();
-                        }
-                        out.flush();
-                    }
+                    out.putNextEntry(new ZipEntry(file.toString()
+                            .replace(instance.gameDir + "/saves", "")));
+                    Files.copy(file, out);
                     out.closeEntry();
                     return FileVisitResult.CONTINUE;
                 }
@@ -455,13 +450,19 @@ public class API {
     }
 
     public static void installSave(MinecraftInstances.Instance instance, Path file) {
+        tryInstallSave(instance, file);
+    }
+
+    private static boolean tryInstallSave(MinecraftInstances.Instance instance, Path file) {
         try {
             Path outPath = Paths.get(instance.gameDir, "saves");
 
             Files.createDirectories(outPath);
-            FileUtil.unzipArchive(file.toString(), outPath.toString());
+            FileUtil.extractArchive(file.toFile(), outPath.toFile());
+            return true;
         } catch (IOException e) {
-            Logger.getInstance().appendToLog("ERROR! Failed to install save by file" + e);
+            Logger.getInstance().appendToLog("ERROR! Failed to install the save " + file + ": " + e);
+            return false;
         }
     }
 

@@ -78,30 +78,24 @@ public class FileUtil {
 
     public static void unzipArchive(String archivePath, String extractPath) {
         try {
-            try(ZipFile zipFile = new ZipFile(archivePath)) {
-                byte[] buf = new byte[1024];
-                Enumeration<? extends ZipEntry> entries = zipFile.entries();
-                while(entries.hasMoreElements()) {
-                    ZipEntry entry = entries.nextElement();
-                    if(entry.isDirectory()) {
-                        continue;
-                    }
+            extractArchive(new File(archivePath), new File(extractPath));
+        } catch (IOException e) {
+            Logger.getInstance().appendToLog("Couldn't unzip " + archivePath + ": " + e);
+        }
+    }
 
-                    File newFile = newFile(new File(extractPath), entry);
-                    newFile.getParentFile().mkdirs();
+    /** Unzips an archive, and fails if a part of it couldn't be read or written */
+    public static void extractArchive(File archive, File destination) throws IOException {
+        try (ZipFile zipFile = new ZipFile(archive)) {
+            Enumeration<? extends ZipEntry> entries = zipFile.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (entry.isDirectory()) continue;
 
-                    FileOutputStream fos = new FileOutputStream(newFile);
-                    InputStream input = zipFile.getInputStream(entry);
-                    int len;
-                    while ((len = input.read(buf)) > 0) {
-                        fos.write(buf, 0, len);
-                    }
-                    fos.flush();
-                    fos.close();
+                try (InputStream input = zipFile.getInputStream(entry)) {
+                    FileUtils.copyInputStreamToFile(input, newFile(destination, entry));
                 }
             }
-        } catch (IOException e) {
-            Logger.getInstance().appendToLog(e.getMessage());
         }
     }
 

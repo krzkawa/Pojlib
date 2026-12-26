@@ -24,6 +24,11 @@ a simulated OpenXR headset: opening a world, each button, pausing and resuming t
 and 26.4.1, terrain, water, animals, signs, particles and outlines looked right in both eyes, and the inventory did in 26.4.1. LWJGL's OpenXR module inside Vivecraft is 3.4.1, whose debug callback doesn't work with 3.4.3. Vivecraft only uses it when
 its validation is turned on in the source.
 
+All versions from 1.19.2 to 1.21.11 did the same on a PC with their released Vivecraft builds and default mods: they opened a world, terrain, water,
+animals, signs, glass, a chest and both hands looked right in both eyes on MobileGlues, and quitting ended normally. With a simulated OpenXR headset, on desktop OpenGL,
+all but 1.21.11 rendered a world in both eyes, but the game crashed in the PC's window library after saving, while it was closing. 1.21.11 couldn't create its eye textures on that PC, although it works on a Quest 3. The buttons
+weren't tested in these versions, and **1.19.2 to 1.21.10 haven't been started on a headset with this engine**.
+
 The separate test app can start a version over adb, without anyone in the headset. The headset has to be unlocked:
 `adb shell am start -n com.qcxr.qcxr.mojotest/pojlib.UnityPlayerActivity --es launchVersion 26.4.1 --es openWorld <folder of a world>`.
 `questtest/questtest.sh` in the branch `builds` does that for several versions, and collects the frame rate, logs and pictures.
