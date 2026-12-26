@@ -22,6 +22,8 @@ public class MinecraftAccount {
     public String uuid;
     public String username;
     public boolean isDemoMode = false;
+    /** See {@link OfflineAccounts} */
+    public boolean isOffline = false;
     public long expiresOn;
     public final String userType = "msa";
 
@@ -35,6 +37,11 @@ public class MinecraftAccount {
 
     public static boolean removeAccount(Activity activity, String uuid) {
         File accountFile = new File(activity.getFilesDir() + "/accounts/" + uuid + ".json");
+        MinecraftAccount account = load(activity.getFilesDir() + "/accounts", uuid);
+        if (account != null && account.isOffline) {
+            // The cache belongs to the Microsoft accounts
+            return accountFile.delete();
+        }
         File accountCache = new File(Constants.USER_HOME + "/cache_data");
 
         return accountFile.delete() && accountCache.delete();
@@ -46,7 +53,7 @@ public class MinecraftAccount {
     }
 
     public static String getSkinFaceUrl(MinecraftAccount account) {
-        if (account.isDemoMode) {
+        if (account.isDemoMode || account.isOffline) {
             return Constants.MINOTAR_URL + "/helm/MHF_Steve";
         } else {
             try {
