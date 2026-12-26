@@ -294,6 +294,11 @@
           "download_link": "https://cdn.modrinth.com/data/OnlVIpq5/versions/iokxBbTT/zfastnoise-1.0.29%2B1.21.11.jar"
         },
         {
+          "slug": "Ferrite-Core",
+          "version": "8.2.0-fabric",
+          "download_link": "https://cdn.modrinth.com/data/uXXizFIs/versions/Ii0gP3D8/ferritecore-8.2.0-fabric.jar"
+        },
+        {
           "slug": "Modernfix-mVUS",
           "version": "5.26.2-build.1",
           "download_link": "https://cdn.modrinth.com/data/TjSm1wrD/versions/6q6pkhVP/modernfix-5.26.2-build.1.jar"
