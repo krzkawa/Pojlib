@@ -63,7 +63,10 @@ public class API {
     public static MinecraftInstances.Instance currentInstance;
     private static boolean hasWifi;
     public static boolean advancedDebugger;
-    public static boolean gameReady = false;
+    /** Set by the game when it wants to start VR. The lobby then closes its own VR session. */
+    public static volatile boolean gameReady = false;
+    /** Set by the lobby when its VR session is closed, which the game waits for. There can only be one at a time. */
+    public static volatile boolean lobbyClosed = false;
 
 
     /**
@@ -200,6 +203,7 @@ public class API {
      */
     public static boolean prelaunch(Activity activity, MinecraftInstances instances, MinecraftInstances.Instance instance) {
         gameReady = false;
+        lobbyClosed = false;
         boolean online = hasConnection(activity);
         if (online) {
             instance.updateMods(instances);

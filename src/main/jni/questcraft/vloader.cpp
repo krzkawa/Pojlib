@@ -1,6 +1,8 @@
 //
 // Created by Judge on 12/23/2021.
 //
+#include <chrono>
+#include <cstdio>
 #include <thread>
 #include <string>
 #include <cerrno>
@@ -15,6 +17,10 @@
 #include <EGL/eglext.h>
 #include <openxr/openxr.h>
 #include "launcher_state.h"
+
+static constexpr int LOBBY_POLL_MS = 20;
+static constexpr int LOBBY_TIMEOUT_MS = 10000;
+static constexpr int LOBBY_SETTLE_MS = 1000;
 
 extern "C"
 JNIEXPORT jlong JNICALL
@@ -80,4 +86,16 @@ Java_org_vivecraft_util_VLoader_setupAndroid(JNIEnv* env, jclass clazz) {
     jclass apiClass = launcher_state.api_class;
     jfieldID fieldID = newEnv->GetStaticFieldID(apiClass, "gameReady", "Z");
     newEnv->SetStaticBooleanField(apiClass, fieldID, true);
+
+    // Vivecraft creates its OpenXR instance after this, which fails while the lobby still has one
+    jfieldID closedID = newEnv->GetStaticFieldID(apiClass, "lobbyClosed", "Z");
+    for (int i = 0; i < LOBBY_TIMEOUT_MS / LOBBY_POLL_MS; i++) {
+        if (newEnv->GetStaticBooleanField(apiClass, closedID)) {
+            // The session of the lobby was gone for about this long in the versions of Vivecraft that have a fixed wait
+            std::this_thread::sleep_for(std::chrono::milliseconds(LOBBY_SETTLE_MS));
+            return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(LOBBY_POLL_MS));
+    }
+    printf("QuestCraft: the lobby didn't close its VR session in time\n");
 }

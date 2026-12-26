@@ -48,6 +48,9 @@ signatures, so the engine can change without the Unity project noticing.
 - **MobileGlues instead of MojoLauncher's own renderer.** That one is only available as a build artifact behind a
   GitHub login. MobileGlues is what QuestCraft used before.
 - **LWJGL is at least 3.3.3.** Vivecraft brings the OpenXR and OpenVR modules of 3.3.3, so the core has to match.
+- **The game waits for the lobby.** An app can only have one OpenXR instance. Vivecraft calls `VLoader.setupAndroid` before it
+  creates its own, which sets `API.gameReady` and returns when the lobby has set `API.lobbyClosed`, or after 10 seconds.
+  Released versions of Vivecraft also wait for a fixed time, but the one for 26.2 doesn't and failed with `XR_ERROR_LIMIT_REACHED`.
 - **LWJGL 3.3.3 gets one more method.** Vivecraft was compiled against QuestCraft's old fork of LWJGL, whose `MemoryUtil`
   has a `memCopy(long, long, int)`. All OpenXR structs of Vivecraft use it and MojoLauncher's build doesn't have it, so VR
   didn't start. The Gradle task `addVivecraftMethod` adds it to the jar that is pinned in `engine.lock`, and
