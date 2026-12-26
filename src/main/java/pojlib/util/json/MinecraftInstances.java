@@ -78,6 +78,11 @@ public class MinecraftInstances {
         public String extraNatives;
         public ProjectInfo[] extProjects;
         public boolean defaultMods;
+        /**
+         * The slugs in the mod list at the last update. A mod that isn't here is new in the list and gets installed.
+         * One that is here, but not in extProjects, was removed by the player. Older instances don't have this yet.
+         */
+        public String[] knownMods;
 
         // Launch info for the engine, see GameInstaller. Instances of older versions don't have it yet.
         public int engineVersion;
@@ -230,6 +235,57 @@ public class MinecraftInstances {
             extProjects = newExtMods.toArray(new ProjectInfo[0]);
         }
 
+        /** The mods of the list for this instance, or null if the list doesn't have its version */
+        List<ProjectInfo> listedMods(ModsJson mods) {
+            for (ModsJson.Version version : mods.versions) {
+                if (versionName.equals(version.name)) {
+                    ArrayList<ProjectInfo> listed = new ArrayList<>(Arrays.asList(version.coreMods));
+                    if (defaultMods) {
+                        listed.addAll(Arrays.asList(version.defaultMods));
+                    }
+                    return listed;
+                }
+            }
+            return null;
+        }
+
+        void setKnownMods(List<ProjectInfo> listed) {
+            knownMods = new String[listed.size()];
+            for (int i = 0; i < knownMods.length; i++) {
+                knownMods[i] = listed.get(i).slug;
+            }
+        }
+
+        /** The listed mods that were added to the list after the last update of this instance */
+        List<ProjectInfo> findNewMods(List<ProjectInfo> listed) {
+            ArrayList<ProjectInfo> added = new ArrayList<>();
+            if (knownMods == null) {
+                return added;
+            }
+            List<String> present = new ArrayList<>(Arrays.asList(knownMods));
+            for (ProjectInfo project : toArray()) {
+                present.add(project.slug);
+            }
+            for (ProjectInfo mod : listed) {
+                if (!present.contains(mod.slug)) {
+                    added.add(mod);
+                }
+            }
+            return added;
+        }
+
+        private void installNewMods(List<ProjectInfo> listed) throws IOException {
+            ArrayList<ProjectInfo> projects = new ArrayList<>(Arrays.asList(toArray()));
+            for (ProjectInfo mod : findNewMods(listed)) {
+                String name = mod.fileName == null ? mod.slug : mod.fileName;
+                File file = new File(gameDir + (mod.type.equals("mod") ? "/mods/" : "/resourcepacks/")
+                        + name + (mod.type.equals("resourcepack") ? ".zip" : ".jar"));
+                DownloadUtils.downloadFile(mod.download_link, file, 0);
+                projects.add(mod);
+            }
+            extProjects = projects.toArray(new ProjectInfo[0]);
+        }
+
         private void downloadAllMods(List<ProjectInfo> newMods) throws IOException {
             for(ProjectInfo newMod : newMods) {
                 boolean legacyMod = newMod.fileName == null;
@@ -252,24 +308,26 @@ public class MinecraftInstances {
                 ModsJson oldMods = parseModsJson(Constants.USER_HOME + "/mods.json");
 
                 if(oldMods != null) {
+                    // The old list is replaced below, so this is the last chance to look at it for every instance
+                    for (Instance instance : instances.toArray()) {
+                        List<ProjectInfo> listed = instance.knownMods == null ? instance.listedMods(oldMods) : null;
+                        if (listed != null) {
+                            instance.setKnownMods(listed);
+                        }
+                    }
                     removeOldMods(oldMods, newMods);
                 }
 
                 File modsFolder = new File(gameDir + "/mods");
-                for (ModsJson.Version newVersion : newMods.versions) {
-                    if (!versionName.equals(newVersion.name)) {
-                        continue;
+                List<ProjectInfo> listed = listedMods(newMods);
+                if (listed != null) {
+                    if (extProjects.length == 0 || !modsFolder.exists()) {
+                        downloadAllMods(listed);
+                    } else {
+                        updateModByType(listed);
+                        installNewMods(listed);
                     }
-
-                    ArrayList<ProjectInfo> mergedNewMods = new ArrayList<>(Arrays.asList(newVersion.coreMods));
-                    if(defaultMods)
-                        mergedNewMods.addAll(Arrays.asList(newVersion.defaultMods));
-
-                    if(extProjects.length == 0 || !modsFolder.exists())
-                        downloadAllMods(mergedNewMods);
-                    else
-                        updateModByType(mergedNewMods);
-                    break;
+                    setKnownMods(listed);
                 }
 
                 GsonUtils.objectToJsonFile(Constants.USER_HOME + "/instances.json", instances);
