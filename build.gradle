@@ -58,6 +58,8 @@ def engineDownloads = new File(gradle.gradleUserHomeDir, "caches/questcraft-engi
 def downloadEngine = tasks.register("downloadEngine") {
     inputs.file("engine.lock")
     outputs.dir(engineDownloads)
+    // Gradle doesn't notice changes in its own cache folder, and would build without a file that is missing there
+    outputs.upToDateWhen { false }
 
     doLast {
         file("engine.lock").eachLine { line ->
