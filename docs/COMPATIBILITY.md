@@ -20,9 +20,13 @@ and 1.20.6 voice chat uses its slower Java codec, without noise suppression.
 
 A version is only added to `supportedVersions.json` when it has a Vivecraft build and was tested on a headset. 26.1.2, 26.2, 26.3 and 26.4.1 are in the list of
 this branch so that they can be tested. On a PC, the real games ran with these Vivecraft builds and the default mods, on MobileGlues, and on
-a simulated OpenXR headset: opening a world, each button, pausing and resuming the VR session, and quitting. 26.4.1 itself only ran on MobileGlues,
-the simulated headset ran 26.4. LWJGL's OpenXR module inside Vivecraft is 3.4.1, whose debug callback doesn't work with 3.4.3. Vivecraft only uses it when
+a simulated OpenXR headset: opening a world, each button, pausing and resuming the VR session, and quitting. In 26.1.2, 26.3
+and 26.4.1, terrain, water, animals, signs, particles and outlines looked right in both eyes, and the inventory did in 26.4.1. LWJGL's OpenXR module inside Vivecraft is 3.4.1, whose debug callback doesn't work with 3.4.3. Vivecraft only uses it when
 its validation is turned on in the source.
+
+The separate test app can start a version over adb, without anyone in the headset. The headset has to be unlocked:
+`adb shell am start -n com.qcxr.qcxr.mojotest/pojlib.UnityPlayerActivity --es launchVersion 26.4.1 --es openWorld <folder of a world>`.
+`questtest/questtest.sh` in the branch `builds` does that for several versions, and collects the frame rate, logs and pictures.
 
 The app reads both lists from `Constants.LISTS_URL`. Changes to them reach installed apps without an update.
 LWJGL 3.4.1 no longer has the settings of its OpenVR module, so a Vivecraft for 26.x that still uses OpenVR
