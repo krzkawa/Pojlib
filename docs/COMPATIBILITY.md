@@ -10,7 +10,7 @@ Simple Voice Chat's codecs and the narrator don't load, because their libraries 
 | --- | --- | --- | --- | --- |
 | 1.19.2, 1.19.4, 1.20.1, 1.20.4 | 17 / 3.3.1 or 3.3.2 | Java 21, LWJGL 3.3.3 | released | engine ready, offered |
 | 1.20.6 to 1.21.11 (as in `supportedVersions.json`) | 21 / 3.3.3 | Java 21, LWJGL 3.3.3 | released | engine ready, offered |
-| 26.2 | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | test build from QuestCraft's `OpenXR-26.2` branch | offered for testing. On a Quest 3 a world opens and runs, with stutter in the first minute. The last run closed when the headset's menu was opened; the fix for that has only been tested with a simulated headset |
+| 26.2 | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | test build from QuestCraft's `OpenXR-26.2` branch | offered for testing. On a Quest 3 a world opens and runs, at mostly 72 of 72 frames per second, and carries on after the headset's menu was open. The controller layout matches 1.21.11, which was only tested with a simulated headset so far. Jumping with both grips (Climbey) isn't bound |
 | 26.1.x | 25 / 3.4.1 | Java 25, LWJGL 3.4.1 | none | engine ready, **not offered** |
 | 26.3, 26.4, 26.4.1 | 25 / 3.4.3 | nothing | none | not supported. They use SDL instead of GLFW, and the launcher refuses them. |
 
