@@ -18,7 +18,6 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
 import pojlib.account.MinecraftAccount;
@@ -185,21 +184,26 @@ public class InstanceHandler {
             try {
                 Installer.moveLocalAssets(activity, instance);
                 GameInstaller.install(activity, instance, minecraftVersionInfo, finalModLoaderVersionInfo);
-            } catch (IOException | ExecutionException | InterruptedException e) {
+            } catch (Exception e) {
                 // The next launch tries again
                 Logger.getInstance().appendToLog("Couldn't install " + instanceName + ": " + e);
                 e.printStackTrace();
             }
             instance.assetIndex = minecraftVersionInfo.assetIndex.id;
 
-            // Write instance to json file
-            instance.updateMods(instances);
-            GsonUtils.objectToJsonFile(gameDir + "/instances.json", instances);
+            try {
+                // Write instance to json file
+                instance.updateMods(instances);
+                GsonUtils.objectToJsonFile(gameDir + "/instances.json", instances);
 
-            if(postInstall != null)
-                postInstall.accept(instance);
-
-            DownloadManager.reset();
+                if(postInstall != null)
+                    postInstall.accept(instance);
+            } catch (RuntimeException e) {
+                Logger.getInstance().appendToLog("Couldn't finish " + instanceName + ": " + e);
+            } finally {
+                // The launcher keeps the Play button disabled until the downloads are done
+                DownloadManager.reset();
+            }
             Logger.getInstance().appendToLog("Finished Creating Instance!");
             return null;
         });
@@ -245,7 +249,7 @@ public class InstanceHandler {
     }
 
     public static boolean hasExtraProject(MinecraftInstances.Instance instance, String name) {
-        for(ProjectInfo info : instance.extProjects) {
+        for(ProjectInfo info : instance.toArray()) {
             if(info.slug.equalsIgnoreCase(name)) {
                 return true;
             }
@@ -270,7 +274,7 @@ public class InstanceHandler {
     }
 
     public static boolean removeExtraProject(MinecraftInstances instances, MinecraftInstances.Instance instance, String name) {
-        ProjectInfo oldInfo = Arrays.stream(instance.extProjects).filter(info -> info.slug.equalsIgnoreCase(name)).findFirst().orElse(null);
+        ProjectInfo oldInfo = Arrays.stream(instance.toArray()).filter(info -> info.slug.equalsIgnoreCase(name)).findFirst().orElse(null);
 
         if(oldInfo != null) {
             boolean isMod = oldInfo.type.equals("mod");

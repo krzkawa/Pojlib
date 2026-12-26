@@ -171,6 +171,7 @@ public class Installer {
             String path = asset.hash.substring(0, 2) + "/" + asset.hash;
             File assetFile = new File(gameDir + "/assets/objects/", path);
 
+            boolean downloaded = false;
             for (int i = 0; i < 5; i++) {
                 if (i == 4) throw new RuntimeException(String.format("Asset download of %s failed after 5 retries", fileName));
 
@@ -178,12 +179,15 @@ public class Installer {
                     Logger.getInstance().appendToLog("Downloading: " + fileName);
                     try {
                         DownloadUtils.downloadFile(Constants.MOJANG_RESOURCES_URL + "/" + path, assetFile, 0);
+                        downloaded = true;
                     } catch (IOException e) {
                         throw new RuntimeException(e);
                     }
                 }
 
                 if (DownloadUtils.compareSHA1(assetFile, asset.hash)) {
+                    // The total includes the assets that another version already installed
+                    if (!downloaded) DownloadManager.addBytes(asset.size);
                     break;
                 } else {
                     assetFile.delete();
