@@ -220,7 +220,6 @@ public class Msa {
         if(conn.getResponseCode() >= 200 && conn.getResponseCode() < 300) {
             String s = FileUtil.read(conn.getInputStream());
             conn.disconnect();
-            Logger.getInstance().appendToLog("MicrosoftLogin | Profile:" + s);
             JSONObject jsonObject = new JSONObject(s);
             String name = (String) jsonObject.get("name");
             String uuid = (String) jsonObject.get("id");
@@ -228,8 +227,6 @@ public class Msa {
                     "(\\p{XDigit}{8})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}+)", "$1-$2-$3-$4-$5"
             );
             doesOwnGame = true;
-            Logger.getInstance().appendToLog("MicrosoftLogin | UserName = " + name);
-            Logger.getInstance().appendToLog("MicrosoftLogin | Uuid Minecraft = " + uuidDashes);
             mcName = name;
             mcUuid = uuidDashes;
             return true;

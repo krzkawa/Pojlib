@@ -192,9 +192,7 @@ public class JREUtils {
         initializeExtraNatives(instance);
         Narrator.prepare(activity);
 
-        if (API.currentAcc != null && !API.currentAcc.uuid.isEmpty()) {
-            System.out.println("UUID: " + API.currentAcc.uuid);
-        } else {
+        if (API.currentAcc == null || API.currentAcc.uuid.isEmpty()) {
             System.out.println("UUID is null! Make sure to log in!");
         }
 

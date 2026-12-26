@@ -13,6 +13,8 @@ import java.lang.ref.WeakReference;
 @Keep
 public class Logger {
 
+    private static final int OLD_LOGS = 3;
+
     /* Instance variables */
     private final File mLogFile;
     private PrintStream mLogStream;
@@ -25,13 +27,28 @@ public class Logger {
 
     private Logger(String fileName){
         mLogFile = new File(Constants.USER_HOME, fileName);
-        // Make a new instance of the log file
-        mLogFile.delete();
+        keepOldLogs(mLogFile);
         try {
             mLogFile.createNewFile();
             mLogStream = new PrintStream(mLogFile.getAbsolutePath());
         }catch (IOException e){e.printStackTrace();}
 
+    }
+
+    /**
+     * When a game crashes, the launcher starts again, and would overwrite the log that says why.
+     * So the last ones are kept as latestlog-1.txt, the newest, to latestlog-3.txt.
+     */
+    static void keepOldLogs(File log) {
+        String name = log.getName().replace(".txt", "");
+        for (int i = OLD_LOGS; i > 0; i--) {
+            File newer = i == 1 ? log : new File(log.getParentFile(), name + "-" + (i - 1) + ".txt");
+            File older = new File(log.getParentFile(), name + "-" + i + ".txt");
+            if (!newer.exists()) continue;
+            older.delete();
+            newer.renameTo(older);
+        }
+        log.delete();
     }
 
     private static final class SLoggerSingletonHolder {
