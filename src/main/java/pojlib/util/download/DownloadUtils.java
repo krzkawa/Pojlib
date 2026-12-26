@@ -17,6 +17,7 @@ import javax.annotation.Nullable;
 
 public class DownloadUtils {
     private static final int MAX_ATTEMPTS = 3;
+    private static final long START = System.currentTimeMillis();
 
     private static void download(URL url, OutputStream os, long size) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
@@ -41,6 +42,7 @@ public class DownloadUtils {
 
     public static void downloadFile(String url, File out, long size) throws IOException {
         Objects.requireNonNull(out.getParentFile()).mkdirs();
+        deleteLeftovers(out, START);
         for (int attempt = 1; ; attempt++) {
             // Each attempt starts with an empty file
             File tempOut = File.createTempFile(out.getName(), ".part", out.getParentFile());
@@ -57,6 +59,17 @@ public class DownloadUtils {
             } finally {
                 tempOut.delete();
             }
+        }
+    }
+
+    /** Removes the parts of a file that were left behind when the app was closed during its download */
+    static void deleteLeftovers(File out, long before) {
+        File[] files = out.getParentFile().listFiles((dir, name) -> name.startsWith(out.getName())
+                && name.substring(out.getName().length()).matches("\\d+\\.part"));
+        if (files == null) return;
+        for (File file : files) {
+            // Newer ones can belong to another thread
+            if (file.lastModified() < before) file.delete();
         }
     }
 
