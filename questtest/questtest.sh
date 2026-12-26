@@ -5,6 +5,8 @@
 #
 # The headset has to be unlocked. The script never unlocks it, uninstalls anything or clears data.
 # It adds one world, "QuestTest", to each version, and leaves the other worlds alone.
+# It stops when the app is already open, and below 25% battery (MIN_BATTERY). Start it again to go on.
+# The logs can hold account details once someone has signed in, so look at them before you share them.
 # Results: results-<date>/<version>/ next to this script, and a summary in results-<date>/summary.txt
 
 ADB=${ADB:-adb}
@@ -21,7 +23,9 @@ mkdir -p "$OUT"
 say() { echo "$(date +%H:%M:%S) $*" | tee -a "$OUT/summary.txt"; }
 # adb reads from stdin, which would swallow the rest of a loop
 sh_() { $ADB shell "$@" < /dev/null; }
+connected() { [ "$($ADB get-state 2>/dev/null < /dev/null)" = device ]; }
 locked() { sh_ dumpsys window | grep -q "isKeyguardShowing=true"; }
+battery() { sh_ dumpsys battery | grep "^  level:" | tr -dc 0-9; }
 running() { [ -n "$(sh_ pidof $APP)" ]; }
 
 finish() {
@@ -57,6 +61,8 @@ wait_for() {
     return 1
 }
 
+if ! connected; then say "No headset"; exit 1; fi
+if running; then say "The test app is open. Close it first, someone may be playing."; exit 1; fi
 if locked; then say "LOCKED. Unlock the headset first."; exit 1; fi
 trap finish EXIT
 sh_ am broadcast -a com.oculus.vrpowermanager.prox_close > /dev/null
@@ -64,6 +70,8 @@ sleep 3
 if locked; then say "LOCKED after waking up. Unlock the headset first."; exit 1; fi
 
 for V in $VERSIONS; do
+    if ! connected; then say "The connection is gone, stopping before $V"; break; fi
+    if [ "$(battery)" -lt "${MIN_BATTERY:-25}" ]; then say "Battery $(battery)%, stopping before $V"; break; fi
     D=$OUT/$V
     GAME=$FILES/instances/$V
     mkdir -p "$D"
@@ -103,11 +111,13 @@ for V in $VERSIONS; do
     start "$V" QuestTest
     if wait_for "$GAME/logs/latest.log" "logged in with entity id" 420; then
         say "$V: in the world after $(($(date +%s) - T)) s"
-        $ADB logcat -c < /dev/null
+        # Streamed, because the headset's buffer is too small for it
+        $ADB logcat -T 1 -s VrApi < /dev/null > "$D/vrapi.log" &
+        RECORDER=$!
         sleep "$PLAY_SECONDS"
+        kill $RECORDER 2> /dev/null
         if running; then
             $ADB exec-out screencap -p > "$D/world.png" < /dev/null
-            $ADB logcat -d -s VrApi < /dev/null > "$D/vrapi.log"
             say "$V: $(grep -o 'FPS=[0-9]*/[0-9]*' "$D/vrapi.log" | sed 's/FPS=//' | awk -F/ \
                 '{n++; s+=$1; if ($1 < $2 - 3) low++; if (min == "" || $1 + 0 < min) min = $1 + 0; max = $2}
                  END {if (n) printf "%.1f of %d FPS on average, lowest second %d, %d of %d seconds too slow", s / n, max, min, low, n; else print "no FPS lines from the headset"}')"
@@ -116,6 +126,12 @@ for V in $VERSIONS; do
             TASK=$(sh_ am stack list | grep "$APP" | grep -o 'taskId=[0-9]*' | head -1 | cut -d= -f2)
             sh_ am stack remove "$TASK" > "$D/close.txt" 2>&1
             sleep 15
+            if running; then
+                # Some versions of Android want the task around it
+                ROOT=$(sh_ am stack list | awk -v app="$APP" '/^RootTask id=/ {split($2, id, "=")} index($0, app) && id[2] {print id[2]; exit}')
+                sh_ am stack remove "$ROOT" >> "$D/close.txt" 2>&1
+                sleep 15
+            fi
             sh_ cat $GAME/logs/latest.log > "$D/latest.log"
             AFTER=$(sh_ "stat -c %Y $GAME/saves/QuestTest/level.dat")
             say "$V: closed (task $TASK), all dimensions saved: $(grep -c 'All dimensions are saved' "$D/latest.log"), world file written: $([ "$AFTER" != "$BEFORE" ] && echo yes || echo no), app gone: $(running && echo no || echo yes)"
@@ -130,6 +146,6 @@ for V in $VERSIONS; do
     sh_ cat $FILES/latestlog.txt > "$D/launcher.log"
     $ADB logcat -d < /dev/null | grep -E "$APP|Unity|DEBUG|libc|Vivecraft|TestLaunch|AndroidRuntime" > "$D/logcat.log"
     grep -hE "SIG[A-Z]+|Game crashed|TestLaunch: FAILED|Fatal signal" "$D/logcat.log" "$D/launcher.log" | head -5 | tee -a "$OUT/summary.txt"
-    say "$V: battery $(sh_ dumpsys battery | grep level: | tr -dc 0-9)%"
+    say "$V: battery $(battery)%"
     if locked; then say "The headset has locked itself, stopping"; break; fi
 done
