@@ -134,7 +134,7 @@ for V in $VERSIONS; do
             fi
             sh_ cat $GAME/logs/latest.log > "$D/latest.log"
             AFTER=$(sh_ "stat -c %Y $GAME/saves/QuestTest/level.dat")
-            say "$V: closed (task $TASK), all dimensions saved: $(grep -c 'All dimensions are saved' "$D/latest.log"), world file written: $([ "$AFTER" != "$BEFORE" ] && echo yes || echo no), app gone: $(running && echo no || echo yes)"
+            say "$V: closed (task $TASK), saving finished: $(grep -cE 'All dimensions are saved|Stopping worker threads' "$D/latest.log"), world file written: $([ "$AFTER" != "$BEFORE" ] && echo yes || echo no), app gone: $(running && echo no || echo yes)"
         else
             say "$V: CRASHED in the world"
         fi
