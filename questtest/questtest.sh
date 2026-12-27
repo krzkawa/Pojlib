@@ -146,11 +146,11 @@ for V in $VERSIONS; do
     WORLD=QuestTest
     [ -f "$HERE/world-$W.tar.gz" ] || WORLD=
     if [ -n "$WORLD" ] && ! sh_ "[ -f $GAME/saves/QuestTest/level.dat ]"; then
-        rm -rf "$HERE/unpacked" && mkdir "$HERE/unpacked"
-        tar -xzf "$HERE/world-$W.tar.gz" -C "$HERE/unpacked"
-        sh_ "mkdir -p $GAME/saves"
-        $ADB push "$HERE/unpacked/QuestTest" "$GAME/saves/" > /dev/null < /dev/null
+        # adb push isn't allowed to make folders there, but the shell is
+        $ADB push "$HERE/world-$W.tar.gz" /data/local/tmp/questtest-world.tar.gz > /dev/null < /dev/null
+        sh_ "mkdir -p $GAME/saves && tar -xzf /data/local/tmp/questtest-world.tar.gz -C $GAME/saves; rm /data/local/tmp/questtest-world.tar.gz"
         sh_ "chmod -R a+rwX $GAME/saves/QuestTest"
+        sh_ "[ -f $GAME/saves/QuestTest/level.dat ]" || { say "$V: FAILED, the test world couldn't be copied"; continue; }
     fi
     sh_ "cd $GAME && if grep -q onboardAccessibility:true options.txt; then sed 's/onboardAccessibility:true/onboardAccessibility:false/' options.txt > /data/local/tmp/options.txt && cat /data/local/tmp/options.txt > options.txt; fi"
 
