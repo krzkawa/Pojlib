@@ -41,16 +41,16 @@ throttled() { [ "$(sh_ dumpsys thermalservice | grep -m1 "Thermal Status" | tr -
 # Waits with the app closed until the headset has cooled down. The display stays on, because the headset can lock itself
 cool_down() {
     local waited=0
-    [ "$(temperature)" -ge 430 ] 2> /dev/null || return 0
-    say "The headset has $(temperature) tenths of a degree, waiting until it's below 400"
+    [ "$(temperature)" -ge 390 ] 2> /dev/null || return 0
+    say "The headset has $(temperature) tenths of a degree, waiting until it's below 380"
     sh_ am force-stop $APP
-    while [ $waited -lt 900 ]; do
+    while [ $waited -lt 1800 ]; do
         sleep 60
         waited=$((waited + 60))
         connected || return 1
-        [ "$(temperature)" -lt 400 ] && return 0
+        [ "$(temperature)" -lt 380 ] && return 0
     done
-    [ "$(temperature)" -lt 430 ]
+    [ "$(temperature)" -lt 390 ]
 }
 
 # What wait_for found
@@ -94,7 +94,7 @@ wait_for() {
         waited=$((waited + 5))
         connected || return 4
         [ "$(battery)" -lt "$MIN_BATTERY" ] 2> /dev/null && return 3
-        { [ "$(temperature)" -ge 500 ] 2> /dev/null || throttled; } && return 5
+        { [ "$(temperature)" -ge 450 ] 2> /dev/null || throttled; } && return 5
         # The app needs a moment to start
         if [ $waited -gt 30 ] && ! running; then return 2; fi
         # The launcher opens again after the game, so the app still runs then
