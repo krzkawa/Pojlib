@@ -57,7 +57,7 @@ cool_down() {
 reason() {
     case $1 in
         1) echo "timeout" ;;
-        2) echo "the app has closed" ;;
+        2) echo "the game has crashed or closed" ;;
         3) echo "the battery is low" ;;
         4) echo "the connection is gone" ;;
         5) echo "the headset is too hot" ;;
@@ -97,6 +97,8 @@ wait_for() {
         { [ "$(temperature)" -ge 500 ] 2> /dev/null || throttled; } && return 5
         # The app needs a moment to start
         if [ $waited -gt 30 ] && ! running; then return 2; fi
+        # The launcher opens again after the game, so the app still runs then
+        sh_ "grep -q 'The game exited with code' $FILES/latestlog.txt 2>/dev/null" && return 2
     done
     return 1
 }
@@ -127,7 +129,7 @@ for V in $VERSIONS; do
         wait_for "$GAME/logs/latest.log" "Sound engine started|Game took" 1200
         RESULT=$?
         [ $RESULT = 0 ] || say "$V: FAILED while installing or in the first start, $(reason $RESULT)"
-        sleep 20
+        [ $RESULT = 0 ] && sleep 20
         $ADB exec-out screencap -p > "$D/first-start.png" < /dev/null
         masked $GAME/logs/latest.log > "$D/first-start-latest.log"
         masked $FILES/latestlog.txt > "$D/first-start-launcher.log"
