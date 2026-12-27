@@ -84,6 +84,7 @@ public class EngineTest {
     @Test
     public void findsTheJnaVersion() {
         assertEquals("5.17.0", JnaNatives.findVersion("/l/jna-platform/5.17.0/jna-platform-5.17.0.jar:/l/jna/5.17.0/jna-5.17.0.jar:/l/x.jar"));
+        assertEquals("5.19.1", JnaNatives.findVersion("/l/jna-platform-5.19.1-mojang.jar:/l/jna-5.19.1-mojang.jar:/l/x.jar"));
         assertNull(JnaNatives.findVersion("/l/x.jar"));
     }
 

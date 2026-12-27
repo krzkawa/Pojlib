@@ -19,12 +19,13 @@ import pojlib.util.download.DownloadUtils;
  * The project publishes Android natives for each release, so get the ones that match.
  */
 public final class JnaNatives {
-    private static final Pattern JNA_JAR = Pattern.compile("/jna-(\\d+(?:\\.\\d+)+)\\.jar(?::|$)");
+    // Since 26.4 Mojang builds JNA itself, as 5.19.1-mojang. It needs the same natives as the release it's from.
+    private static final Pattern JNA_JAR = Pattern.compile("/jna-(\\d+(?:\\.\\d+)+)(?:-mojang)?\\.jar(?::|$)");
     private static final String LIBRARY = "libjnidispatch.so";
 
     private JnaNatives() {}
 
-    /** @return the version of JNA on a classpath, or null */
+    /** @return the released version of JNA on a classpath, or null */
     static String findVersion(String classpath) {
         Matcher matcher = JNA_JAR.matcher(classpath);
         return matcher.find() ? matcher.group(1) : null;
