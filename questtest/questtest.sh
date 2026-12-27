@@ -39,18 +39,9 @@ temperature() { sh_ dumpsys battery | grep "^  temperature:" | tr -dc 0-9; }
 throttled() { [ "$(sh_ dumpsys thermalservice | grep -m1 "Thermal Status" | tr -dc 0-9)" -ge 3 ] 2> /dev/null; }
 
 # Waits with the app closed until the headset has cooled down. The display stays on, because the headset can lock itself
-cool_down() {
-    local waited=0
-    [ "$(temperature)" -ge 390 ] 2> /dev/null || return 0
-    say "The headset has $(temperature) tenths of a degree, waiting until it's below 380"
-    sh_ am force-stop $APP
-    while [ $waited -lt 1800 ]; do
-        sleep 60
-        waited=$((waited + 60))
-        connected || return 1
-        [ "$(temperature)" -lt 380 ] && return 0
-    done
-    [ "$(temperature)" -lt 390 ]
+cool_enough() {
+    # Awake it hardly cools down, and asleep it locks itself, so waiting only costs battery
+    [ "$(temperature)" -lt 420 ] 2> /dev/null
 }
 
 # What wait_for found
@@ -114,7 +105,7 @@ if locked; then say "LOCKED after waking up. Unlock the headset first."; exit 1;
 for V in $VERSIONS; do
     if ! connected; then say "The connection is gone, stopping before $V"; break; fi
     if [ "$(battery)" -lt "$MIN_BATTERY" ]; then say "Battery $(battery)%, stopping before $V"; break; fi
-    if throttled || ! cool_down; then say "The headset is too hot, stopping before $V"; break; fi
+    if throttled || ! cool_enough; then say "The headset is too hot, stopping before $V"; break; fi
     D=$OUT/$V
     GAME=$FILES/instances/$V
     mkdir -p "$D"
